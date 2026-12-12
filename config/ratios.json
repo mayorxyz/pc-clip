@@ -1,0 +1,72 @@
+[
+  {
+    "id": "original",
+    "label": "Original",
+    "width": 0,
+    "height": 0,
+    "useCase": "Keep source dimensions"
+  },
+  {
+    "id": "9:16",
+    "label": "TikTok",
+    "width": 1080,
+    "height": 1920,
+    "useCase": "Vertical short-form"
+  },
+  {
+    "id": "16:9",
+    "label": "YouTube",
+    "width": 1920,
+    "height": 1080,
+    "useCase": "Horizontal widescreen"
+  },
+  {
+    "id": "1:1",
+    "label": "Instagram",
+    "width": 1080,
+    "height": 1080,
+    "useCase": "Square"
+  },
+  {
+    "id": "4:3",
+    "label": "YouTube Alt",
+    "width": 1440,
+    "height": 1080,
+    "useCase": "Legacy video"
+  },
+  {
+    "id": "3:4",
+    "label": "Vertical Alt",
+    "width": 1080,
+    "height": 1440,
+    "useCase": "Tall portrait"
+  },
+  {
+    "id": "5.8in",
+    "label": "Phone",
+    "width": 1170,
+    "height": 2532,
+    "useCase": "Tall phone screen"
+  },
+  {
+    "id": "2:1",
+    "label": "Wide",
+    "width": 2160,
+    "height": 1080,
+    "useCase": "Ultrawide"
+  },
+  {
+    "id": "2.35:1",
+    "label": "Cinemascope",
+    "width": 2160,
+    "height": 920,
+    "useCase": "Cinematic widescreen"
+  },
+  {
+    "id": "1.85:1",
+    "label": "Widescreen",
+    "width": 2000,
+    "height": 1080,
+    "useCase": "Standard widescreen"
+  }
+]

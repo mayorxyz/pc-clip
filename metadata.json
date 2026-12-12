@@ -1,0 +1,6 @@
+{
+  "name": "Clipwright",
+  "description": "Local browser-only video clipper using single-thread FFmpeg WebAssembly.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

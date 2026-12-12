@@ -1,0 +1,540 @@
+import {
+  ArrowRight,
+  Check,
+  FileVideo,
+  Info,
+  Pause,
+  Play,
+  Scissors,
+} from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { SourceVideo } from '../../types/app';
+import { EditableCut, TargetCutParseItem } from '../../utils/cutsParser';
+import { formatTimecode, parseTimestamp } from '../../utils/time';
+import { SourceZone } from '../SourceZone';
+import { VideoCutsEntryTabs } from './VideoCutsEntryTabs';
+
+export interface QuickAddedEntry {
+  id: string;
+  clipName: string;
+  sourceName: string;
+  startSeconds: number;
+  endSeconds: number;
+  destination: 'cuts' | 'queue';
+}
+
+interface StepSourceProps {
+  sources: SourceVideo[];
+  usedSourceIds: Set<string>;
+  selectedSourceIds: string[];
+  focusedSourceId: string | null;
+  includeSubfolders: boolean;
+  savedVideosFolder: string;
+  probingProgress: { done: number; total: number } | null;
+  onToggleIncludeSubfolders: (val: boolean) => void;
+  onAddFiles: () => Promise<void>;
+  onAddFolder: () => Promise<void>;
+  onRescanSavedVideos: () => Promise<void>;
+  onSimulateBulk: (count: number) => Promise<void>;
+  onDropFiles: (files: File[]) => Promise<void>;
+  onToggleSelectSource: (id: string) => void;
+  onSelectAllFiltered: (ids: string[]) => void;
+  onClearSelection: () => void;
+  onFocusSource: (id: string) => void;
+  onRemoveSources: (ids: string[]) => void;
+  cuts: EditableCut[];
+  quickEntries: QuickAddedEntry[];
+  onQuickAddToCuts: (source: SourceVideo, start: number, end: number, name: string) => void;
+  onQuickCutNow: (source: SourceVideo, start: number, end: number, name: string) => void;
+  onQuickAddPastedToCuts: (source: SourceVideo, items: TargetCutParseItem[]) => void;
+  onQuickCutNowPasted: (source: SourceVideo, items: TargetCutParseItem[]) => void;
+  onNext: () => void;
+}
+
+export function StepSource({
+  sources,
+  usedSourceIds,
+  selectedSourceIds,
+  focusedSourceId,
+  includeSubfolders,
+  savedVideosFolder,
+  probingProgress,
+  onToggleIncludeSubfolders,
+  onAddFiles,
+  onAddFolder,
+  onRescanSavedVideos,
+  onSimulateBulk,
+  onDropFiles,
+  onToggleSelectSource,
+  onSelectAllFiltered,
+  onClearSelection,
+  onFocusSource,
+  onRemoveSources,
+  cuts,
+  quickEntries,
+  onQuickAddToCuts,
+  onQuickCutNow,
+  onQuickAddPastedToCuts,
+  onQuickCutNowPasted,
+  onNext,
+}: StepSourceProps) {
+  const sourceMap = useMemo(() => {
+    const map = new Map<string, SourceVideo>();
+    for (const s of sources) map.set(s.id, s);
+    return map;
+  }, [sources]);
+
+  const selectedSources = useMemo(
+    () =>
+      selectedSourceIds
+        .map((id) => sourceMap.get(id))
+        .filter((s): s is SourceVideo => Boolean(s)),
+    [selectedSourceIds, sourceMap],
+  );
+
+  const showQuickCut = selectedSources.length >= 1 && selectedSources.length <= 3;
+
+  const activeQuickSource = useMemo(() => {
+    if (!showQuickCut) return null;
+    if (focusedSourceId) {
+      const found = selectedSources.find((s) => s.id === focusedSourceId);
+      if (found) return found;
+    }
+    return selectedSources[0] ?? null;
+  }, [showQuickCut, focusedSourceId, selectedSources]);
+
+  const quickVideoRef = useRef<HTMLVideoElement | null>(null);
+  const [quickPlaying, setQuickPlaying] = useState(false);
+  const [quickCurrentTime, setQuickCurrentTime] = useState(0);
+  const [quickDetectedDuration, setQuickDetectedDuration] = useState(0);
+  const [quickStartText, setQuickStartText] = useState('00:00:00');
+  const [quickEndText, setQuickEndText] = useState('00:00:10');
+  const [quickName, setQuickName] = useState('');
+  const [quickError, setQuickError] = useState<string | null>(null);
+
+  const quickDuration =
+    quickDetectedDuration > 0 ? quickDetectedDuration : (activeQuickSource?.duration ?? 0);
+
+  useEffect(() => {
+    setQuickPlaying(false);
+    setQuickCurrentTime(0);
+    const dur = activeQuickSource?.duration ?? 0;
+    setQuickDetectedDuration(dur);
+    const defaultEnd = dur > 0 ? Math.min(12, Math.max(1, Number((dur / 3).toFixed(1)))) : 8;
+    setQuickStartText('00:00:00');
+    setQuickEndText(formatTimecode(defaultEnd, false));
+    setQuickError(null);
+  }, [activeQuickSource?.id, activeQuickSource?.duration]);
+
+  const hasPlayableVideo = Boolean(
+    activeQuickSource?.objectUrl && activeQuickSource?.browserPlayable !== false,
+  );
+
+  const toggleQuickPlay = () => {
+    if (!activeQuickSource || activeQuickSource.status === 'unreadable') return;
+    const el = quickVideoRef.current;
+    if (el && hasPlayableVideo) {
+      if (el.paused) {
+        el.play().catch(() => setQuickPlaying(false));
+      } else {
+        el.pause();
+      }
+    } else {
+      setQuickPlaying((p) => !p);
+    }
+  };
+
+  useEffect(() => {
+    if (hasPlayableVideo || !quickPlaying || !activeQuickSource || quickDuration <= 0) return;
+    let last = performance.now();
+    let cur = quickCurrentTime;
+    let raf = 0;
+    const step = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      cur += dt;
+      if (cur >= quickDuration) cur = 0;
+      setQuickCurrentTime(cur);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasPlayableVideo, quickPlaying, activeQuickSource?.id, quickDuration]);
+
+  const seekQuick = (t: number) => {
+    const clamped = Math.max(0, quickDuration > 0 ? Math.min(quickDuration, t) : t);
+    setQuickCurrentTime(clamped);
+    if (quickVideoRef.current) {
+      try {
+        quickVideoRef.current.currentTime = clamped;
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const validateQuickInput = (): { start: number; end: number; source: SourceVideo } | null => {
+    if (!activeQuickSource) {
+      setQuickError('Select a video above first.');
+      return null;
+    }
+    if (activeQuickSource.status === 'unreadable') {
+      setQuickError(`"${activeQuickSource.name}" is unreadable.`);
+      return null;
+    }
+    const start = parseTimestamp(quickStartText);
+    const end = parseTimestamp(quickEndText);
+    if (start === null) {
+      setQuickError('Enter a valid start time (e.g. 00:15, 1:10.5, or 75).');
+      return null;
+    }
+    if (end === null) {
+      setQuickError('Enter a valid end time (e.g. 00:45, 1:55, or 115).');
+      return null;
+    }
+    if (end <= start) {
+      setQuickError('End time must be after start time.');
+      return null;
+    }
+    if (quickDuration > 0 && end > quickDuration + 0.1) {
+      setQuickError(`End time exceeds video length (${formatTimecode(quickDuration, false)}).`);
+      return null;
+    }
+    setQuickError(null);
+    return { start, end, source: activeQuickSource };
+  };
+
+  const handleQuickAdd = () => {
+    const parsed = validateQuickInput();
+    if (!parsed) return;
+    onQuickAddToCuts(parsed.source, parsed.start, parsed.end, quickName);
+    setQuickName('');
+  };
+
+  const handleCutNow = () => {
+    const parsed = validateQuickInput();
+    if (!parsed) return;
+    onQuickCutNow(parsed.source, parsed.start, parsed.end, quickName);
+    setQuickName('');
+  };
+
+  const existingCutsForSelected = useMemo(() => {
+    const selSet = new Set(selectedSourceIds);
+    return cuts.filter((c) => selSet.has(c.sourceVideoId));
+  }, [cuts, selectedSourceIds]);
+
+  const hue = activeQuickSource?.previewHue ?? 24;
+
+  return (
+    <div className="space-y-6">
+      {/* Main Virtualized Source Index */}
+      <SourceZone
+        sources={sources}
+        usedSourceIds={usedSourceIds}
+        selectedSourceIds={selectedSourceIds}
+        focusedSourceId={focusedSourceId}
+        includeSubfolders={includeSubfolders}
+        savedVideosFolder={savedVideosFolder}
+        probingProgress={probingProgress}
+        onToggleIncludeSubfolders={onToggleIncludeSubfolders}
+        onAddFiles={onAddFiles}
+        onAddFolder={onAddFolder}
+        onRescanSavedVideos={onRescanSavedVideos}
+        onSimulateBulk={onSimulateBulk}
+        onDropFiles={onDropFiles}
+        onToggleSelectSource={onToggleSelectSource}
+        onSelectAllFiltered={onSelectAllFiltered}
+        onClearSelection={onClearSelection}
+        onFocusSource={onFocusSource}
+        onRemoveSources={onRemoveSources}
+      />
+
+      {/* Quick Cut Panel (1 to 3 videos selected) OR Multi-video Note (>3 selected) */}
+      {showQuickCut && activeQuickSource && (
+        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <div className="flex items-center gap-2">
+                <h2 className="font-display text-base font-bold text-[#141414]">Quick cut</h2>
+                <span className="text-xs font-medium text-[#78746E]">
+                  · Cut straight from Step 1 or stage into Step 2
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-[#5C5954]">
+                &ldquo;Cut now&rdquo; runs immediately with Original ratio, Fast copy, and no padding.
+              </p>
+            </div>
+
+            {selectedSources.length > 1 && (
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="tablist"
+                aria-label="Selected videos for quick cut"
+              >
+                {selectedSources.map((src) => {
+                  const isActive = src.id === activeQuickSource.id;
+                  return (
+                    <button
+                      key={src.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isActive}
+                      onClick={() => onFocusSource(src.id)}
+                      className={`min-h-[34px] max-w-[190px] truncate rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                        isActive
+                          ? 'bg-[#141414] text-white'
+                          : 'border border-[var(--border-hairline)] bg-[#F6F4F0] text-[#5C5954] hover:text-[#141414]'
+                      }`}
+                    >
+                      {src.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+            {/* Large Quick Preview */}
+            <div className="lg:col-span-7 space-y-3">
+              <div className="relative overflow-hidden rounded-2xl bg-[#141414]">
+                {activeQuickSource.status === 'unreadable' ? (
+                  <div className="flex min-h-[260px] flex-col items-center justify-center p-6 text-center text-white">
+                    <FileVideo className="h-9 w-9 text-[#F04438]" aria-hidden="true" />
+                    <p className="mt-2.5 text-sm font-semibold">{activeQuickSource.name} is unreadable</p>
+                    <p className="mt-1 text-xs text-[#A8A39B]">
+                      {activeQuickSource.errorReason ?? 'Container header could not be parsed.'}
+                    </p>
+                  </div>
+                ) : hasPlayableVideo ? (
+                  <video
+                    ref={quickVideoRef}
+                    src={activeQuickSource.objectUrl}
+                    playsInline
+                    onLoadedMetadata={(e) => {
+                      const d = e.currentTarget.duration;
+                      if (Number.isFinite(d) && d > 0) setQuickDetectedDuration(d);
+                    }}
+                    onTimeUpdate={(e) => setQuickCurrentTime(e.currentTarget.currentTime)}
+                    onPlay={() => setQuickPlaying(true)}
+                    onPause={() => setQuickPlaying(false)}
+                    onEnded={() => setQuickPlaying(false)}
+                    onClick={toggleQuickPlay}
+                    className="aspect-video max-h-[360px] w-full cursor-pointer bg-black object-contain"
+                  />
+                ) : (
+                  <div
+                    onClick={toggleQuickPlay}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        toggleQuickPlay();
+                      }
+                    }}
+                    className="flex min-h-[280px] cursor-pointer flex-col justify-between p-5 text-white"
+                    style={{
+                      background: `radial-gradient(circle at ${25 + ((quickCurrentTime * 8) % 55)}% 35%, hsl(${hue}, 38%, 22%), #141414 72%)`,
+                    }}
+                  >
+                    <div className="flex items-center justify-between text-xs text-[#E5E1DA]">
+                      <span className="truncate font-semibold">{activeQuickSource.relativePath}</span>
+                      <span className="font-mono-tabular text-[#A8A39B]">
+                        {activeQuickSource.width ?? 1920}×{activeQuickSource.height ?? 1080} ·{' '}
+                        {activeQuickSource.codec?.toUpperCase() ?? 'H264'}
+                      </span>
+                    </div>
+                    <div className="my-auto text-center">
+                      <div className="font-mono-tabular text-3xl font-bold">
+                        {formatTimecode(quickCurrentTime, true)}
+                      </div>
+                      <div className="mt-1 text-xs text-[#A8A39B]">
+                        Click or press Play to scrub preview
+                      </div>
+                    </div>
+                    <div className="font-mono-tabular flex justify-between text-[11px] text-[#A8A39B]">
+                      <span>Start {quickStartText || '00:00:00'}</span>
+                      <span>End {quickEndText || '--'}</span>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  disabled={activeQuickSource.status === 'unreadable'}
+                  onClick={toggleQuickPlay}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#141414] px-4 text-xs font-semibold text-white hover:bg-[#2A2A2A] disabled:opacity-40"
+                >
+                  {quickPlaying ? (
+                    <>
+                      <Pause className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Pause</span>
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                      <span>Play</span>
+                    </>
+                  )}
+                </button>
+
+                <input
+                  type="range"
+                  min={0}
+                  max={quickDuration > 0 ? quickDuration : 1}
+                  step={0.05}
+                  value={Math.min(quickCurrentTime, quickDuration || 1)}
+                  disabled={quickDuration <= 0}
+                  onChange={(e) => seekQuick(parseFloat(e.target.value))}
+                  aria-label="Quick cut timeline scrubber"
+                  className="h-5 flex-1 cursor-pointer accent-[#F26B35]"
+                />
+
+                <span className="font-mono-tabular text-xs font-semibold text-[#5C5954] shrink-0">
+                  {formatTimecode(quickCurrentTime, false)} / {formatTimecode(quickDuration, false)}
+                </span>
+              </div>
+            </div>
+
+            {/* Quick Cut Type/Paste Tabs & Actions */}
+            <div className="lg:col-span-5 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-5">
+              <VideoCutsEntryTabs
+                videoName={activeQuickSource.name}
+                videoDuration={quickDuration > 0 ? quickDuration : activeQuickSource.duration}
+                currentTime={quickCurrentTime}
+                startText={quickStartText}
+                endText={quickEndText}
+                nameText={quickName}
+                onStartTextChange={(v) => {
+                  setQuickStartText(v);
+                  setQuickError(null);
+                }}
+                onEndTextChange={(v) => {
+                  setQuickEndText(v);
+                  setQuickError(null);
+                }}
+                onNameTextChange={setQuickName}
+                typeError={quickError}
+                onSubmitTyped={handleQuickAdd}
+                primaryTypeLabel="Add to cuts"
+                secondaryTypeLabel="Cut now"
+                onSecondaryTyped={handleCutNow}
+                onAddPastedItems={(items) => onQuickAddPastedToCuts(activeQuickSource, items)}
+                secondaryPasteLabel="Cut all now"
+                onSecondaryPasteItems={(items) => onQuickCutNowPasted(activeQuickSource, items)}
+                disabled={activeQuickSource.status === 'unreadable'}
+              />
+            </div>
+          </div>
+
+          {/* Added Quick Cuts Under Panel */}
+          {(quickEntries.length > 0 || existingCutsForSelected.length > 0) && (
+            <div className="border-t border-[var(--border-hairline)] pt-4 space-y-2">
+              <div className="flex items-center justify-between text-xs font-semibold text-[#141414]">
+                <span>
+                  Added quick cuts ({quickEntries.length > 0 ? quickEntries.length : existingCutsForSelected.length})
+                </span>
+                <span className="text-[11px] font-normal text-[#78746E]">
+                  Staged cuts continue into Step 2 &amp; Step 3
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                {quickEntries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <div className="truncate font-semibold text-[#141414]">
+                        {entry.clipName}
+                      </div>
+                      <div className="font-mono-tabular truncate text-[11px] text-[#5C5954]">
+                        {entry.sourceName} · {formatTimecode(entry.startSeconds, false)} →{' '}
+                        {formatTimecode(entry.endSeconds, false)}
+                      </div>
+                    </div>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                        entry.destination === 'queue'
+                          ? 'bg-[#E8F5EE] text-[#136F3E]'
+                          : 'bg-white text-[#141414]'
+                      }`}
+                    >
+                      {entry.destination === 'queue' ? (
+                        <>
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                          <span>Queued</span>
+                        </>
+                      ) : (
+                        <>
+                          <Scissors className="h-3 w-3 text-[#C24515]" aria-hidden="true" />
+                          <span>In cuts</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                ))}
+
+                {quickEntries.length === 0 &&
+                  existingCutsForSelected.slice(0, 6).map((c) => (
+                    <div
+                      key={c.id}
+                      className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 py-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-semibold text-[#141414]">{c.name}</div>
+                        <div className="font-mono-tabular text-[11px] text-[#5C5954]">
+                          {c.segments[0]?.startText} → {c.segments[0]?.endText}
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#141414]">
+                        In cuts
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Note when >3 videos selected */}
+      {selectedSources.length > 3 && (
+        <div className="flex items-start gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-5 py-4 text-xs text-[#5C5954] shadow-[var(--shadow-card)]">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#C24515]" aria-hidden="true" />
+          <div>
+            <span className="font-semibold text-[#141414]">
+              {selectedSources.length.toLocaleString()} videos selected for batch workflow.
+            </span>{' '}
+            Quick cut is hidden when more than 3 videos are selected — continue to{' '}
+            <strong className="text-[#141414]">Step 2: Cuts</strong> to paste multi-file cuts or
+            expand any video card to add timestamps.
+          </div>
+        </div>
+      )}
+
+      {/* Step Footer Navigation */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-6 py-4 shadow-[var(--shadow-card)]">
+        <div className="text-xs text-[#5C5954]">
+          {selectedSources.length === 0
+            ? 'Select at least 1 video above to unlock Step 2.'
+            : `${selectedSources.length.toLocaleString()} ${selectedSources.length === 1 ? 'video' : 'videos'} selected and ready for cutting.`}
+        </div>
+
+        <button
+          type="button"
+          disabled={selectedSources.length === 0}
+          onClick={onNext}
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#141414] px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+        >
+          <span>Next: Cuts</span>
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}

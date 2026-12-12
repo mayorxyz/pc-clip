@@ -1,0 +1,753 @@
+import {
+  AlertCircle,
+  AlertTriangle,
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  Layers,
+} from 'lucide-react';
+import { useState } from 'react';
+import {
+  CropAlign,
+  CutLayout,
+  CutModeSetting,
+  describeNoneCrop,
+  FitModeSetting,
+  formatCutModeLabel,
+  formatFitLabel,
+  ResolutionPreset,
+  resolveCutMode,
+  resolveFitMode,
+} from '../../engine';
+import { SourceVideo } from '../../types/app';
+import { RATIOS, resolveTargetDimensions } from '../../utils/configLoader';
+import { EditableCut } from '../../utils/cutsParser';
+import { SavedClipRecord } from '../../utils/storage';
+import { LayoutOptionCards } from '../LayoutOptionCards';
+import { RatioLivePreview } from '../RatioLivePreview';
+import { EvaluatedCutItem } from './StepCuts';
+
+export type ApplyScope = 'all' | 'selected';
+
+export interface EvaluatedOutputItem extends EvaluatedCutItem {
+  fitResolved: ReturnType<typeof resolveFitMode>['mode'];
+  modeResolved: ReturnType<typeof resolveCutMode>['mode'];
+  dims: ReturnType<typeof resolveTargetDimensions>;
+}
+
+interface StepOutputProps {
+  cuts: EditableCut[];
+  evaluatedOutputs: EvaluatedOutputItem[];
+  selectedCutIds: string[];
+  onToggleCutSelection: (id: string) => void;
+  applyScope: ApplyScope;
+  onChangeApplyScope: (scope: ApplyScope) => void;
+  batchLayout: CutLayout;
+  batchFitMode: FitModeSetting;
+  batchCropAlign: CropAlign;
+  batchLetterboxColor: string;
+  batchResolution: ResolutionPreset;
+  batchCustomWidth: number;
+  batchCustomHeight: number;
+  batchMode: CutModeSetting;
+  fpsSetting: 'keep' | 24 | 30 | 60;
+  onApplyLayout: (layout: CutLayout) => void;
+  onApplyFitMode: (fit: FitModeSetting) => void;
+  onApplyCropAlign: (align: CropAlign) => void;
+  onApplyLetterboxColor: (color: string) => void;
+  onApplyResolution: (preset: ResolutionPreset, customW?: number, customH?: number) => void;
+  onApplyCutMode: (mode: CutModeSetting) => void;
+  onUpdateCutOverride: (cutId: string, patch: Partial<EditableCut>) => void;
+  previewContext: {
+    source: SourceVideo | null;
+    ratio: CutLayout;
+    fitMode: FitModeSetting;
+    cropAlign: CropAlign;
+    letterboxColor: string;
+    resolutionPreset: ResolutionPreset;
+    customWidth: number;
+    customHeight: number;
+    cutMode: CutModeSetting;
+    start: number;
+    end: number;
+  };
+  finishedClip: SavedClipRecord | null;
+  onDismissFinishedClip: () => void;
+  outputDirName: string | null;
+  batchSummaryLine: string;
+  blockedSummary: string | null;
+  canQueueAll: boolean;
+  onBack: () => void;
+  onAddToQueue: () => void;
+}
+
+const CROP_GRID: Array<{ id: CropAlign; label: string }> = [
+  { id: 'top-left', label: 'Top Left' },
+  { id: 'top', label: 'Top' },
+  { id: 'top-right', label: 'Top Right' },
+  { id: 'left', label: 'Left' },
+  { id: 'center', label: 'Center' },
+  { id: 'right', label: 'Right' },
+  { id: 'bottom-left', label: 'Bottom Left' },
+  { id: 'bottom', label: 'Bottom' },
+  { id: 'bottom-right', label: 'Bottom Right' },
+];
+
+const LETTERBOX_SWATCHES = ['#000000', '#141414', '#1E293B', '#F6F4F0', '#FFFFFF'] as const;
+
+export function StepOutput({
+  cuts,
+  evaluatedOutputs,
+  selectedCutIds,
+  onToggleCutSelection,
+  applyScope,
+  onChangeApplyScope,
+  batchLayout,
+  batchFitMode,
+  batchCropAlign,
+  batchLetterboxColor,
+  batchResolution,
+  batchCustomWidth,
+  batchCustomHeight,
+  batchMode,
+  fpsSetting,
+  onApplyLayout,
+  onApplyFitMode,
+  onApplyCropAlign,
+  onApplyLetterboxColor,
+  onApplyResolution,
+  onApplyCutMode,
+  onUpdateCutOverride,
+  previewContext,
+  finishedClip,
+  onDismissFinishedClip,
+  outputDirName,
+  batchSummaryLine,
+  blockedSummary,
+  canQueueAll,
+  onBack,
+  onAddToQueue,
+}: StepOutputProps) {
+  const [overridesOpen, setOverridesOpen] = useState(false);
+
+  const previewSw = previewContext.source?.width || 1920;
+  const previewSh = previewContext.source?.height || 1080;
+
+  const previewDims = resolveTargetDimensions(
+    batchLayout,
+    batchFitMode,
+    previewSw,
+    previewSh,
+    batchResolution,
+    batchCustomWidth,
+    batchCustomHeight,
+  );
+
+  const previewFitDecision = resolveFitMode(
+    batchFitMode,
+    previewSw,
+    previewSh,
+    previewDims.width,
+    previewDims.height,
+    batchLayout,
+  );
+
+  const previewCutDecision = resolveCutMode(
+    batchMode,
+    batchLayout,
+    fpsSetting,
+    batchFitMode,
+    batchResolution,
+  );
+
+  const noneCropInfo = describeNoneCrop(
+    previewSw,
+    previewSh,
+    previewDims.width,
+    previewDims.height,
+  );
+
+  const showCropGrid =
+    previewFitDecision.mode === 'none' || previewFitDecision.mode === 'crop-fill';
+
+  const selectedSet = new Set(selectedCutIds);
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        {/* LEFT: Output Controls */}
+        <div className="lg:col-span-7 space-y-6">
+          {/* Apply Scope & Fit Mode */}
+          <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="font-display text-base font-bold text-[#141414]">
+                  Fit &amp; framing
+                </h2>
+                <p className="mt-0.5 text-xs text-[#5C5954]">
+                  {applyScope === 'selected' && selectedCutIds.length > 0
+                    ? `Applying changes to ${selectedCutIds.length} selected cut rows.`
+                    : `Applying changes across all ${cuts.length} ${cuts.length === 1 ? 'cut' : 'cuts'}.`}
+                </p>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Apply settings scope"
+                className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => onChangeApplyScope('all')}
+                  className={`min-h-[32px] rounded-full px-3.5 text-xs font-semibold whitespace-nowrap ${
+                    applyScope === 'all'
+                      ? 'bg-[#141414] text-white'
+                      : 'text-[#5C5954] hover:text-[#141414]'
+                  }`}
+                >
+                  All cuts ({cuts.length})
+                </button>
+                <button
+                  type="button"
+                  disabled={selectedCutIds.length === 0}
+                  onClick={() => onChangeApplyScope('selected')}
+                  title={
+                    selectedCutIds.length === 0
+                      ? 'Select cuts in Step 2 or in Advanced overrides below'
+                      : 'Update only selected cuts'
+                  }
+                  className={`min-h-[32px] rounded-full px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-45 ${
+                    applyScope === 'selected'
+                      ? 'bg-[#141414] text-white'
+                      : 'text-[#5C5954] hover:text-[#141414]'
+                  }`}
+                >
+                  Selected only ({selectedCutIds.length})
+                </button>
+              </div>
+            </div>
+
+            {/* 5 Fit Modes */}
+            <div>
+              <div className="mb-2 flex items-center justify-between text-xs">
+                <span className="font-semibold text-[#141414]">Fit mode</span>
+                <span className="font-mono-tabular text-[#C24515] font-semibold">
+                  {formatFitLabel(batchFitMode, previewFitDecision.mode)}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    { id: 'auto', label: 'Auto', desc: 'Smart framing' },
+                    { id: 'none', label: 'None', desc: 'Fill frame, crops edges' },
+                    { id: 'blur-pad', label: 'Blur-pad', desc: 'Soft backdrop' },
+                    { id: 'letterbox', label: 'Letterbox', desc: 'Solid bars' },
+                    { id: 'stretch', label: 'Stretch', desc: 'Distorts the picture' },
+                  ] as Array<{ id: FitModeSetting; label: string; desc: string }>
+                ).map((item) => {
+                  const active = batchFitMode === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => onApplyFitMode(item.id)}
+                      aria-pressed={active}
+                      className={`rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
+                        active
+                          ? 'border-[#141414] bg-[#141414] text-white'
+                          : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#141414] hover:border-[#B8B2A8]'
+                      }`}
+                    >
+                      <div className="text-xs font-bold">{item.label}</div>
+                      <div
+                        className={`mt-0.5 text-[11px] ${
+                          active ? 'text-[#D8D3CA]' : 'text-[#5C5954]'
+                        }`}
+                      >
+                        {item.desc}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Letterbox Color Picker */}
+            {batchFitMode === 'letterbox' && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 py-3">
+                <div>
+                  <div className="text-xs font-semibold text-[#141414]">Letterbox pad color</div>
+                  <div className="font-mono-tabular text-[11px] text-[#5C5954]">
+                    {batchLetterboxColor.toUpperCase()}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {LETTERBOX_SWATCHES.map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => onApplyLetterboxColor(hex)}
+                      aria-label={`Set letterbox color ${hex}`}
+                      className={`h-7 w-7 rounded-full border transition-transform ${
+                        batchLetterboxColor.toLowerCase() === hex.toLowerCase()
+                          ? 'scale-110 border-[#F26B35] ring-2 ring-[#F26B35]/40'
+                          : 'border-[#B8B2A8]'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                  <input
+                    type="color"
+                    value={batchLetterboxColor}
+                    onChange={(e) => onApplyLetterboxColor(e.target.value)}
+                    aria-label="Custom letterbox color picker"
+                    className="h-8 w-10 cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-white p-0.5"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* None Crop Percentage Info */}
+            {batchFitMode === 'none' && (
+              <div
+                data-testid="step-output-crop-summary"
+                className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs ${
+                  noneCropInfo.crops
+                    ? 'border-[#F26B35]/35 bg-[#FFF1EB] text-[#C24515]'
+                    : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#5C5954]'
+                }`}
+              >
+                <span className="font-semibold">
+                  None (no padding): {noneCropInfo.label}
+                </span>
+                {noneCropInfo.crops && (
+                  <span className="text-[11px]">
+                    Adjust Crop alignment below or switch to Blur-pad.
+                  </span>
+                )}
+              </div>
+            )}
+
+            {/* Conditional 3x3 Crop Alignment Grid */}
+            {showCropGrid && (
+              <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <div className="text-xs font-semibold text-[#141414]">Crop alignment</div>
+                  <p className="mt-0.5 text-[11px] text-[#5C5954]">
+                    {noneCropInfo.crops
+                      ? `${noneCropInfo.label}. Pick which region stays inside the frame.`
+                      : 'Pick which region stays inside the frame when cropping.'}
+                  </p>
+                  <div className="font-mono-tabular mt-1.5 text-xs font-bold text-[#C24515]">
+                    Anchor: {batchCropAlign}
+                  </div>
+                </div>
+
+                <div
+                  role="radiogroup"
+                  aria-label="Crop alignment 3 by 3 grid"
+                  className="grid w-[148px] shrink-0 grid-cols-3 gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-white p-2"
+                >
+                  {CROP_GRID.map((cell) => {
+                    const active = batchCropAlign === cell.id;
+                    return (
+                      <button
+                        key={cell.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        aria-label={cell.label}
+                        title={cell.label}
+                        onClick={() => onApplyCropAlign(cell.id)}
+                        className={`flex h-9 w-full items-center justify-center rounded-lg border transition-colors ${
+                          active
+                            ? 'border-[#141414] bg-[#141414] text-[#F26B35]'
+                            : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#78746E] hover:border-[#141414]'
+                        }`}
+                      >
+                        <span
+                          className={`h-2 w-2 rounded-full ${
+                            active ? 'bg-[#F26B35]' : 'bg-[#B8B2A8]'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Aspect Ratio Cards */}
+          <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
+            <div>
+              <h2 className="font-display text-base font-bold text-[#141414]">Aspect ratio</h2>
+              <p className="mt-0.5 text-xs text-[#5C5954]">
+                Choose output frame ratio from presets or keep Original.
+              </p>
+            </div>
+
+            <LayoutOptionCards value={batchLayout} onChange={onApplyLayout} />
+          </div>
+
+          {/* Resolution & Cut Mode */}
+          <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-5">
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-base font-bold text-[#141414]">Resolution</h2>
+                  <p className="mt-0.5 text-xs text-[#5C5954]">
+                    Defaults to Highest on every new session.
+                  </p>
+                </div>
+                <span className="font-mono-tabular rounded-full bg-[#F6F4F0] px-3 py-1 text-xs font-bold text-[#141414]">
+                  {previewDims.width}×{previewDims.height}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-5 gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1">
+                {(
+                  [
+                    { id: 'highest', label: 'Highest' },
+                    { id: '1080p', label: '1080p' },
+                    { id: '720p', label: '720p' },
+                    { id: '480p', label: '480p' },
+                    { id: 'custom', label: 'Custom' },
+                  ] as Array<{ id: ResolutionPreset; label: string }>
+                ).map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => onApplyResolution(r.id, batchCustomWidth, batchCustomHeight)}
+                    className={`min-h-[34px] rounded-full text-xs font-semibold transition-colors ${
+                      batchResolution === r.id
+                        ? 'bg-[#141414] text-white'
+                        : 'text-[#5C5954] hover:text-[#141414]'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+
+              {batchResolution === 'custom' && (
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#F6F4F0] px-4 py-3">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[#141414]">
+                    <span>Width</span>
+                    <input
+                      type="number"
+                      min={128}
+                      max={7680}
+                      step={2}
+                      value={batchCustomWidth}
+                      onChange={(e) =>
+                        onApplyResolution(
+                          'custom',
+                          Math.max(128, parseInt(e.target.value || '1080', 10)),
+                          batchCustomHeight,
+                        )
+                      }
+                      className="font-mono-tabular min-h-[34px] w-24 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-bold"
+                    />
+                  </label>
+                  <span className="text-xs text-[#78746E]">×</span>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[#141414]">
+                    <span>Height</span>
+                    <input
+                      type="number"
+                      min={128}
+                      max={7680}
+                      step={2}
+                      value={batchCustomHeight}
+                      onChange={(e) =>
+                        onApplyResolution(
+                          'custom',
+                          batchCustomWidth,
+                          Math.max(128, parseInt(e.target.value || '1920', 10)),
+                        )
+                      }
+                      className="font-mono-tabular min-h-[34px] w-24 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-bold"
+                    />
+                  </label>
+                  <span className="text-[11px] text-[#5C5954]">Even dimensions enforced</span>
+                </div>
+              )}
+
+              {previewDims.upscaled && (
+                <div className="flex items-center gap-2 rounded-2xl border border-[#F26B35]/35 bg-[#FFF1EB] px-3.5 py-2.5 text-xs text-[#C24515]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>
+                    Target ({previewDims.width}×{previewDims.height}) is larger than source (
+                    {previewDims.sourceWidth}×{previewDims.sourceHeight}). Upscaling lowers
+                    sharpness.
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div className="border-t border-[var(--border-hairline)] pt-4 space-y-2.5">
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-semibold text-[#141414]">Cut mode</span>
+                <span className="text-[#5C5954]">{previewCutDecision.reason}</span>
+              </div>
+
+              <div
+                role="group"
+                aria-label="Cut mode"
+                className="grid grid-cols-3 gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
+              >
+                {(['auto', 'fast', 'exact'] as CutModeSetting[]).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => onApplyCutMode(m)}
+                    className={`min-h-[36px] rounded-full px-3 text-xs font-semibold capitalize transition-colors ${
+                      batchMode === m
+                        ? 'bg-[#141414] text-white'
+                        : 'text-[#5C5954] hover:text-[#141414]'
+                    }`}
+                  >
+                    {m === 'auto'
+                      ? `Auto (${previewCutDecision.mode === 'fast' ? 'Fast' : 'Exact'})`
+                      : m}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Expandable Advanced: Per-Cut Overrides */}
+          <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-[var(--shadow-card)] overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setOverridesOpen((o) => !o)}
+              aria-expanded={overridesOpen}
+              className="flex w-full items-center justify-between px-6 py-4 text-left hover:bg-[#F9F8F6]"
+            >
+              <div>
+                <h2 className="font-display text-sm font-bold text-[#141414]">
+                  Advanced: per-cut overrides ({evaluatedOutputs.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-[#5C5954]">
+                  Inspect resolved Auto tags or customize ratio, fit, crop alignment, resolution, and mode per clip.
+                </p>
+              </div>
+              {overridesOpen ? (
+                <ChevronUp className="h-4 w-4 text-[#5C5954]" aria-hidden="true" />
+              ) : (
+                <ChevronDown className="h-4 w-4 text-[#5C5954]" aria-hidden="true" />
+              )}
+            </button>
+
+            {overridesOpen && (
+              <div className="border-t border-[var(--border-hairline)] p-5 space-y-2.5 max-h-[420px] overflow-y-auto">
+                {evaluatedOutputs.length === 0 ? (
+                  <p className="text-xs text-[#5C5954]">No cuts added yet.</p>
+                ) : (
+                  evaluatedOutputs.map(
+                    ({ cut, fitResolved, modeResolved, dims, validation }) => {
+                      const isSelected = selectedSet.has(cut.id);
+                      const cutRes = cut.resolutionPreset ?? 'highest';
+                      const cutCrop = cut.cropAlign ?? 'center';
+                      return (
+                        <div
+                          key={cut.id}
+                          className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                            !validation.valid
+                              ? 'border-[#B42318]/40 bg-[#FCECEC]/40'
+                              : 'border-[var(--border-hairline)] bg-[#F6F4F0]'
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => onToggleCutSelection(cut.id)}
+                                className="h-3.5 w-3.5 accent-[#141414]"
+                              />
+                              <span className="truncate text-xs font-bold text-[#141414]">
+                                {cut.name}
+                              </span>
+                            </label>
+
+                            <div className="font-mono-tabular flex flex-wrap items-center gap-1.5 text-[11px] text-[#5C5954]">
+                              <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#C24515]">
+                                {formatFitLabel(cut.fitMode, fitResolved)}
+                              </span>
+                              <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#141414]">
+                                {formatCutModeLabel(cut.mode, modeResolved)}
+                              </span>
+                              <span>
+                                {dims.width}×{dims.height}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <select
+                              value={cut.layout}
+                              onChange={(e) =>
+                                onUpdateCutOverride(cut.id, {
+                                  layout: e.target.value as CutLayout,
+                                })
+                              }
+                              aria-label={`Override ratio for ${cut.name}`}
+                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                            >
+                              {RATIOS.map((r) => (
+                                <option key={r.id} value={r.id}>
+                                  {r.id === 'original' ? 'Original' : r.id}
+                                </option>
+                              ))}
+                            </select>
+
+                            <select
+                              value={cut.fitMode}
+                              onChange={(e) =>
+                                onUpdateCutOverride(cut.id, {
+                                  fitMode: e.target.value as FitModeSetting,
+                                })
+                              }
+                              aria-label={`Override fit for ${cut.name}`}
+                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                            >
+                              <option value="auto">
+                                Auto ({fitResolved})
+                              </option>
+                              <option value="none">None (fill frame, crops edges)</option>
+                              <option value="blur-pad">Blur-pad</option>
+                              <option value="letterbox">Letterbox</option>
+                              <option value="stretch">Stretch</option>
+                            </select>
+
+                            {(fitResolved === 'none' || fitResolved === 'crop-fill') && (
+                              <select
+                                value={cutCrop}
+                                onChange={(e) =>
+                                  onUpdateCutOverride(cut.id, {
+                                    cropAlign: e.target.value as CropAlign,
+                                  })
+                                }
+                                aria-label={`Override crop align for ${cut.name}`}
+                                className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                              >
+                                {CROP_GRID.map((g) => (
+                                  <option key={g.id} value={g.id}>
+                                    Crop: {g.label}
+                                  </option>
+                                ))}
+                              </select>
+                            )}
+
+                            <select
+                              value={cutRes}
+                              onChange={(e) =>
+                                onUpdateCutOverride(cut.id, {
+                                  resolutionPreset: e.target.value as ResolutionPreset,
+                                })
+                              }
+                              aria-label={`Override resolution for ${cut.name}`}
+                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                            >
+                              <option value="highest">Highest</option>
+                              <option value="1080p">1080p</option>
+                              <option value="720p">720p</option>
+                              <option value="480p">480p</option>
+                              <option value="custom">Custom</option>
+                            </select>
+
+                            <select
+                              value={cut.mode}
+                              onChange={(e) =>
+                                onUpdateCutOverride(cut.id, {
+                                  mode: e.target.value as CutModeSetting,
+                                })
+                              }
+                              aria-label={`Override cut mode for ${cut.name}`}
+                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                            >
+                              <option value="auto">
+                                Auto ({modeResolved === 'fast' ? 'Fast' : 'Exact'})
+                              </option>
+                              <option value="fast">Fast</option>
+                              <option value="exact">Exact</option>
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    },
+                  )
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* RIGHT: Live Preview */}
+        <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-4">
+          <RatioLivePreview
+            sourceName={previewContext.source?.name ?? null}
+            sourceUrl={previewContext.source?.objectUrl ?? null}
+            sourceWidth={previewContext.source?.width ?? 1920}
+            sourceHeight={previewContext.source?.height ?? 1080}
+            previewHue={previewContext.source?.previewHue ?? 24}
+            browserPlayable={previewContext.source?.browserPlayable !== false}
+            start={previewContext.start}
+            end={previewContext.end}
+            ratio={previewContext.ratio}
+            fitMode={previewContext.fitMode}
+            cropAlign={previewContext.cropAlign}
+            letterboxColor={previewContext.letterboxColor}
+            resolutionPreset={previewContext.resolutionPreset}
+            customWidth={previewContext.customWidth}
+            customHeight={previewContext.customHeight}
+            cutMode={previewContext.cutMode}
+            finishedClip={finishedClip}
+            onDismissFinishedClip={onDismissFinishedClip}
+          />
+        </div>
+      </div>
+
+      {/* Sticky Bottom Summary & Add to Queue Action Bar */}
+      <div className="sticky bottom-4 z-20 flex flex-col gap-4 rounded-3xl bg-[#141414] p-5 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center min-w-0">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex min-h-[42px] shrink-0 items-center justify-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Back: Cuts</span>
+          </button>
+
+          <div className="min-w-0 space-y-0.5">
+            <div className="text-xs text-[#A8A39B]">
+              Batch summary · {outputDirName ? `Output: ${outputDirName}` : 'Default Videos output'}
+            </div>
+            <div className="font-mono-tabular text-sm font-bold text-white truncate">
+              {batchSummaryLine}
+            </div>
+            {blockedSummary && (
+              <div className="flex items-center gap-1.5 pt-0.5 text-xs font-semibold text-[#F26B35]">
+                <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span>{blockedSummary}</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        <button
+          type="button"
+          disabled={!canQueueAll}
+          onClick={onAddToQueue}
+          className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#F26B35] px-6 py-2.5 text-sm font-bold text-[#141414] transition-colors hover:bg-[#E05A24] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+        >
+          <Layers className="h-4 w-4" aria-hidden="true" />
+          <span>Add to queue ({cuts.length})</span>
+        </button>
+      </div>
+    </div>
+  );
+}
