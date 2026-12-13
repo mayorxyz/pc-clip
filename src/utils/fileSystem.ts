@@ -163,7 +163,7 @@ export async function pickSourceDirectory(): Promise<{
     return {
       handle: null,
       cancelled: false,
-      fallbackReason: 'Native folder picker unsupported here; loaded simulated desktop folder.',
+      fallbackReason: 'Native folder picker is unavailable in browser preview. Run the desktop app or drop video files.',
     };
   }
   try {
@@ -177,7 +177,7 @@ export async function pickSourceDirectory(): Promise<{
       handle: null,
       cancelled: false,
       fallbackReason:
-        'Native folder picker unavailable in preview frame; loaded simulated desktop folder.',
+        'Native folder picker is unavailable in this preview frame. Run the desktop app or add files directly.',
     };
   }
 }

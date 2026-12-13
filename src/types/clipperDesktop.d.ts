@@ -1,0 +1,85 @@
+import type {
+  DesktopCutJobPayload,
+  DesktopJobProgress,
+  DesktopJobResult,
+  DesktopProbeResult,
+  DiskSpaceCheckResult,
+  EncoderProbeResult,
+  ProxyProgressEvent,
+  ScannedDiskFile,
+} from '../../electron/types';
+
+export interface ClipperDesktopAPI {
+  readonly isElectron: true;
+  readonly platform: NodeJS.Platform;
+  dialogs: {
+    openFiles: () => Promise<string[]>;
+    openFolder: () => Promise<string | null>;
+  };
+  files: {
+    getPathForFile: (file: File) => string;
+    getMediaUrl: (filePath: string) => string;
+    scanFolder: (folderPath: string, includeSubfolders: boolean) => Promise<ScannedDiskFile[]>;
+    statFiles: (
+      paths: string[],
+    ) => Promise<Array<{ filePath: string; exists: boolean; sizeBytes: number; lastModified: number }>>;
+    outputExists: (outputDir: string, fileName: string) => Promise<boolean>;
+    renameFile: (
+      oldPath: string,
+      newBaseName: string,
+    ) => Promise<{ ok: boolean; newPath?: string; fileName?: string; error?: string }>;
+    deleteFile: (filePath: string) => Promise<boolean>;
+    revealInFolder: (filePath: string) => Promise<void>;
+    openPath: (targetPath: string) => Promise<string>;
+  };
+  ffmpeg: {
+    probe: (filePath: string) => Promise<DesktopProbeResult>;
+    generateThumbnail: (
+      filePath: string,
+      durationHint?: number,
+      isHdr?: boolean,
+    ) => Promise<string | undefined>;
+    ensureProxy: (
+      filePath: string,
+      durationHint: number,
+      isHdr: boolean,
+    ) => Promise<string | null>;
+    cancelProxy: (filePath: string) => Promise<void>;
+    onProxyProgress: (cb: (evt: ProxyProgressEvent) => void) => () => void;
+    detectEncoders: (forceRefresh?: boolean) => Promise<EncoderProbeResult>;
+    checkDiskSpace: (
+      outputDir: string,
+      estimatedBytes: number,
+      includeMergeTemp: boolean,
+    ) => Promise<DiskSpaceCheckResult>;
+    runJob: (payload: DesktopCutJobPayload) => Promise<DesktopJobResult>;
+    cancelJob: (jobId?: string) => Promise<void>;
+    onJobProgress: (cb: (evt: DesktopJobProgress) => void) => () => void;
+  };
+  storage: {
+    getDefaultPaths: () => Promise<{
+      videosDir: string;
+      defaultOutputDir: string;
+      appDataDir: string;
+      logsDir: string;
+    }>;
+    loadSettings: () => Promise<Record<string, unknown> | null>;
+    saveSettings: (settings: unknown) => Promise<void>;
+    loadLibrary: () => Promise<unknown[]>;
+    saveLibrary: (clips: unknown[]) => Promise<void>;
+    loadQueue: () => Promise<unknown[]>;
+    saveQueue: (jobs: unknown[]) => Promise<void>;
+    clearCache: () => Promise<void>;
+  };
+  app: {
+    setTheme: (theme: 'light' | 'dark') => void;
+  };
+}
+
+declare global {
+  interface Window {
+    clipperDesktop?: ClipperDesktopAPI;
+  }
+}
+
+export {};

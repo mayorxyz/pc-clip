@@ -119,6 +119,8 @@ interface StepOutputProps {
   };
   finishedClip: SavedClipRecord | null;
   onDismissFinishedClip: () => void;
+  onEnsureProxy?: (sourceId: string) => void;
+  onCancelProxy?: (sourceId: string) => void;
   outputDirName: string | null;
   batchSummaryLine: string;
   blockedSummary: string | null;
@@ -171,6 +173,8 @@ export function StepOutput({
   previewContext,
   finishedClip,
   onDismissFinishedClip,
+  onEnsureProxy,
+  onCancelProxy,
   outputDirName,
   batchSummaryLine,
   blockedSummary,
@@ -383,7 +387,7 @@ export function StepOutput({
               )}
             </div>
 
-            {/* 5 Fit Modes */}
+            {/* 4 Fit Modes */}
             <div>
               <div className="mb-2 flex items-center justify-between text-xs">
                 <span className="font-semibold text-[var(--text-primary)]">Fit mode</span>
@@ -392,14 +396,13 @@ export function StepOutput({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {(
                   [
                     { id: 'auto', label: 'Auto', desc: 'Smart framing' },
-                    { id: 'none', label: 'None', desc: 'Fill frame, crops edges' },
+                    { id: 'none', label: 'None (crop to fill)', desc: 'Fills frame, crops edges' },
                     { id: 'blur-pad', label: 'Blur-pad', desc: 'Soft backdrop' },
                     { id: 'letterbox', label: 'Letterbox', desc: 'Solid bars' },
-                    { id: 'stretch', label: 'Stretch', desc: 'Distorts the picture' },
                   ] as Array<{ id: FitModeSetting; label: string; desc: string }>
                 ).map((item) => {
                   const active = batchFitMode === item.id;
@@ -685,6 +688,9 @@ export function StepOutput({
                   </button>
                 ))}
               </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                Fast stream copy starts on the nearest keyframe (Original ratio &amp; Highest resolution only). Exact mode re-encodes for frame accuracy.
+              </p>
             </div>
           </div>
 
@@ -807,10 +813,9 @@ export function StepOutput({
                             className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-primary)]"
                           >
                             <option value="auto">Auto ({item.fitResolved})</option>
-                            <option value="none">None (fill frame, crops edges)</option>
+                            <option value="none">None (crop to fill)</option>
                             <option value="blur-pad">Blur-pad</option>
                             <option value="letterbox">Letterbox</option>
-                            <option value="stretch">Stretch</option>
                           </Select>
 
                           {(item.fitResolved === 'none' || item.fitResolved === 'crop-fill') && (
@@ -884,26 +889,40 @@ export function StepOutput({
 
         {/* RIGHT: Live Preview */}
         <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-4">
-          <RatioLivePreview
-            sourceName={previewContext.source?.name ?? null}
-            sourceUrl={previewContext.source?.objectUrl ?? null}
-            sourceWidth={previewContext.source?.width ?? 1920}
-            sourceHeight={previewContext.source?.height ?? 1080}
-            previewHue={previewContext.source?.previewHue ?? 24}
-            browserPlayable={previewContext.source?.browserPlayable !== false}
-            start={previewContext.start}
-            end={previewContext.end}
-            ratio={previewContext.ratio}
-            fitMode={previewContext.fitMode}
-            cropAlign={previewContext.cropAlign}
-            letterboxColor={previewContext.letterboxColor}
-            resolutionPreset={previewContext.resolutionPreset}
-            customWidth={previewContext.customWidth}
-            customHeight={previewContext.customHeight}
-            cutMode={previewContext.cutMode}
-            finishedClip={finishedClip}
-            onDismissFinishedClip={onDismissFinishedClip}
-          />
+          {(() => {
+            const resolvedUrl =
+              previewContext.source?.proxyUrl ||
+              (previewContext.source?.objectUrl && previewContext.source?.browserPlayable !== false
+                ? previewContext.source.objectUrl
+                : null);
+            return (
+              <RatioLivePreview
+                sourceId={previewContext.source?.id ?? null}
+                sourceName={previewContext.source?.name ?? null}
+                sourceUrl={resolvedUrl}
+                sourceWidth={previewContext.source?.width ?? 1920}
+                sourceHeight={previewContext.source?.height ?? 1080}
+                browserPlayable={Boolean(resolvedUrl)}
+                proxyStatus={previewContext.source?.proxyStatus}
+                proxyProgress={previewContext.source?.proxyProgress}
+                proxyError={previewContext.source?.proxyError}
+                onEnsureProxy={onEnsureProxy}
+                onCancelProxy={onCancelProxy}
+                start={previewContext.start}
+                end={previewContext.end}
+                ratio={previewContext.ratio}
+                fitMode={previewContext.fitMode}
+                cropAlign={previewContext.cropAlign}
+                letterboxColor={previewContext.letterboxColor}
+                resolutionPreset={previewContext.resolutionPreset}
+                customWidth={previewContext.customWidth}
+                customHeight={previewContext.customHeight}
+                cutMode={previewContext.cutMode}
+                finishedClip={finishedClip}
+                onDismissFinishedClip={onDismissFinishedClip}
+              />
+            );
+          })()}
         </div>
       </div>
 

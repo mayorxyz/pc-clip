@@ -95,7 +95,12 @@ export interface VideoProbeResult {
   duration: number;
   width: number;
   height: number;
+  codedWidth?: number;
+  codedHeight?: number;
   fps?: number;
+  isVfr?: boolean;
+  isHdr?: boolean;
+  colorTransfer?: string;
   hasAudio: boolean;
   codec?: string;
   pixelFormat?: string;
@@ -145,7 +150,10 @@ export interface CutJobInput {
   sourceFile?: File;
   sourceProbe?: VideoProbeResult;
   outputName: string;
+  outputDir?: string;
   outputPath?: string;
+  clashBehavior?: 'skip' | 'ask' | 'rename';
+  hardwareAcceleration?: 'auto' | 'cpu';
   segments: Segment[];
   /** Ordered multi-source or same-source parts for merge/join exports */
   parts?: CutPartSpec[];
@@ -161,8 +169,6 @@ export interface CutJobInput {
   videoOptions?: VideoEncodeOptions;
   audioOptions?: AudioEncodeOptions;
   metadata?: CutJobMetadata;
-  /** Optional simulated preview accent hue for prototype mock clips */
-  mockAccentHex?: string;
 }
 
 export type CutStep = 'reading' | 'cutting' | 'encoding' | 'saving';
@@ -172,10 +178,11 @@ export interface CutProgress {
   stage: string;
   detail?: string;
   step?: CutStep;
+  encoderUsed?: string;
 }
 
 export interface CutResult {
-  blob: Blob;
+  blob?: Blob;
   fileName: string;
   outputPath: string;
   mimeType: string;
@@ -183,6 +190,8 @@ export interface CutResult {
   durationSeconds: number;
   width: number;
   height: number;
+  encoderUsed?: string;
+  retriedOnCpu?: boolean;
   simulated: boolean;
 }
 

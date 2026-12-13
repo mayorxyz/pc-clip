@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   Check,
   ChevronDown,
   Copy,
@@ -6,6 +7,7 @@ import {
   Edit3,
   Film,
   Filter,
+  FolderOpen,
   FolderSync,
   Grid,
   Layers,
@@ -45,6 +47,7 @@ interface LibraryPageProps {
   onRescanFolder: () => Promise<void>;
   onPlayClip: (clip: SavedClipRecord) => void;
   onSaveClip: (clip: SavedClipRecord) => void;
+  onRevealClip?: (filePath: string) => Promise<void> | void;
   onRenameClip: (id: string, newName: string) => Promise<void>;
   onDeleteClips: (ids: string[]) => Promise<void>;
   onGoToCreate: () => void;
@@ -70,6 +73,7 @@ export function LibraryPage({
   onRescanFolder,
   onPlayClip,
   onSaveClip,
+  onRevealClip,
   onRenameClip,
   onDeleteClips,
   onGoToCreate,
@@ -479,11 +483,12 @@ export function LibraryPage({
                 </button>
                 <button
                   type="button"
+                  disabled={Boolean(latestClip.missing)}
                   onClick={() => onPlayClip(latestClip)}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#333333] bg-[#222222] px-5 py-2 text-sm font-medium text-white hover:bg-[#2E2E2E]"
+                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[#333333] bg-[#222222] px-5 py-2 text-sm font-medium text-white hover:bg-[#2E2E2E] disabled:opacity-45"
                 >
                   <Play className="h-4 w-4 text-[#F26B35]" aria-hidden="true" />
-                  <span>Play latest</span>
+                  <span>{latestClip.missing ? 'Missing on disk' : 'Play latest'}</span>
                 </button>
               </div>
             </div>
@@ -948,16 +953,23 @@ export function LibraryPage({
                     </label>
 
                     {/* Play center overlay button */}
-                    <button
-                      type="button"
-                      onClick={() => onPlayClip(clip)}
-                      aria-label={`Play ${clip.fileName}`}
-                      className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors hover:bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
-                    >
-                      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#141414]/85 text-white opacity-90 shadow-md transition-transform group-hover:scale-105">
-                        <Play className="ml-0.5 h-4 w-4 text-[#F26B35]" aria-hidden="true" />
+                    {!clip.missing ? (
+                      <button
+                        type="button"
+                        onClick={() => onPlayClip(clip)}
+                        aria-label={`Play ${clip.fileName}`}
+                        className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors hover:bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+                      >
+                        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#141414]/85 text-white opacity-90 shadow-md transition-transform group-hover:scale-105">
+                          <Play className="ml-0.5 h-4 w-4 text-[#F26B35]" aria-hidden="true" />
+                        </span>
+                      </button>
+                    ) : (
+                      <span className="pointer-events-none absolute right-2.5 top-3 inline-flex items-center gap-1 rounded-full bg-[#B42318]/90 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                        <span>Missing on disk</span>
                       </span>
-                    </button>
+                    )}
 
                     {/* Bottom-right duration chip */}
                     <span className="font-mono-tabular pointer-events-none absolute bottom-2.5 right-2.5 rounded-full bg-[#141414]/85 px-2.5 py-0.5 text-[11px] font-semibold text-white">
@@ -997,20 +1009,40 @@ export function LibraryPage({
                         {clip.layout === 'original' ? 'Original' : clip.layout} ·{' '}
                         {formatBytes(clip.sizeBytes)} · {formatDateShort(clip.createdAt)}
                       </p>
+                      {clip.missing && (
+                        <p className="mt-1.5 text-[11px] font-semibold text-[var(--status-err-text)]">
+                          File moved or deleted from disk
+                        </p>
+                      )}
                     </div>
 
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--border-hairline)] pt-3">
                       <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onSaveClip(clip)}
-                          title="Save / Download"
-                          aria-label={`Save ${clip.fileName}`}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                        >
-                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Save</span>
-                        </button>
+                        {clip.filePath && window.clipperDesktop && onRevealClip ? (
+                          <button
+                            type="button"
+                            disabled={Boolean(clip.missing)}
+                            onClick={() => onRevealClip(clip.filePath!)}
+                            title="Show in folder"
+                            aria-label={`Show ${clip.fileName} in folder`}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                          >
+                            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Show in folder</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={Boolean(clip.missing)}
+                            onClick={() => onSaveClip(clip)}
+                            title="Save / Download"
+                            aria-label={`Save ${clip.fileName}`}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                          >
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Save</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleCopyName(clip)}
@@ -1086,8 +1118,9 @@ export function LibraryPage({
                     />
                     <button
                       type="button"
+                      disabled={Boolean(clip.missing)}
                       onClick={() => onPlayClip(clip)}
-                      className="relative h-14 w-24 shrink-0 overflow-hidden rounded-xl bg-[#141414]"
+                      className="relative h-14 w-24 shrink-0 overflow-hidden rounded-xl bg-[#141414] disabled:opacity-50"
                     >
                       {clip.thumbnailDataUrl ? (
                         <img
@@ -1116,8 +1149,16 @@ export function LibraryPage({
                           className="min-h-[32px] rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 text-sm font-semibold text-[var(--text-primary)]"
                         />
                       ) : (
-                        <div className="truncate text-sm font-bold text-[var(--text-primary)]">
-                          {clip.fileName}
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-bold text-[var(--text-primary)]">
+                            {clip.fileName}
+                          </span>
+                          {clip.missing && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-err-text)]">
+                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                              <span>Missing on disk</span>
+                            </span>
+                          )}
                         </div>
                       )}
                       <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
@@ -1137,20 +1178,34 @@ export function LibraryPage({
                   <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <button
                       type="button"
+                      disabled={Boolean(clip.missing)}
                       onClick={() => onPlayClip(clip)}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
                     >
                       <Play className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Play</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onSaveClip(clip)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                    >
-                      <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Save</span>
-                    </button>
+                    {clip.filePath && window.clipperDesktop && onRevealClip ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(clip.missing)}
+                        onClick={() => onRevealClip(clip.filePath!)}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                      >
+                        <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Show in folder</span>
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={Boolean(clip.missing)}
+                        onClick={() => onSaveClip(clip)}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                      >
+                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>Save</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleCopyName(clip)}
@@ -1247,7 +1302,14 @@ export function LibraryPage({
                             className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
                           />
                         ) : (
-                          clip.fileName
+                          <div className="flex items-center gap-2">
+                            <span>{clip.fileName}</span>
+                            {clip.missing && (
+                              <span className="rounded-full bg-[var(--status-err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-err-text)]">
+                                Missing
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-[var(--text-secondary)] max-w-[160px] truncate">
@@ -1269,20 +1331,34 @@ export function LibraryPage({
                         <div className="flex items-center justify-end gap-1">
                           <button
                             type="button"
+                            disabled={Boolean(clip.missing)}
                             onClick={() => onPlayClip(clip)}
                             aria-label={`Play ${clip.fileName}`}
-                            className="rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-1 font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
+                            className="rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-1 font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
                           >
                             Play
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onSaveClip(clip)}
-                            aria-label={`Save ${clip.fileName}`}
-                            className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                          >
-                            Save
-                          </button>
+                          {clip.filePath && window.clipperDesktop && onRevealClip ? (
+                            <button
+                              type="button"
+                              disabled={Boolean(clip.missing)}
+                              onClick={() => onRevealClip(clip.filePath!)}
+                              aria-label={`Show ${clip.fileName} in folder`}
+                              className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                            >
+                              Folder
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={Boolean(clip.missing)}
+                              onClick={() => onSaveClip(clip)}
+                              aria-label={`Save ${clip.fileName}`}
+                              className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                            >
+                              Save
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => handleCopyName(clip)}

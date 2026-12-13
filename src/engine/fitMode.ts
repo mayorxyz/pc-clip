@@ -2,16 +2,14 @@ export type FitModeSetting =
   | 'auto'
   | 'none'
   | 'blur-pad'
-  | 'letterbox'
-  | 'stretch';
+  | 'letterbox';
 
 export type ResolvedFitMode =
   | 'none'
   | 'scale'
   | 'blur-pad'
   | 'crop-fill'
-  | 'letterbox'
-  | 'stretch';
+  | 'letterbox';
 
 export type CropAlign =
   | 'top-left'
@@ -40,7 +38,7 @@ export interface CropSummary {
 
 /**
  * Computes how much source picture is cropped when scaling to fill a target ratio
- * with no padding (`None` fit mode).
+ * with no padding (`None (crop to fill)` fit mode).
  */
 export function describeNoneCrop(
   sourceW: number,
@@ -155,9 +153,13 @@ export function resolveFitMode(
   targetH: number,
   layout?: string,
 ): FitDecision {
-  // Gracefully map any legacy 'crop-fill' preference into 'none'
+  // Gracefully map any legacy 'crop-fill' or 'stretch' preference into 'none' (crop to fill)
   const normalized: FitModeSetting =
-    requested === 'crop-fill' ? 'none' : (requested as FitModeSetting);
+    requested === 'crop-fill' || requested === 'stretch'
+      ? 'none'
+      : requested === 'blur-pad' || requested === 'letterbox' || requested === 'none'
+        ? requested
+        : 'auto';
 
   if (normalized === 'none') {
     const base = chooseFit(sourceW, sourceH, targetW, targetH);
@@ -165,14 +167,14 @@ export function resolveFitMode(
     if (!cropInfo.crops || layout === 'original') {
       return {
         mode: 'scale',
-        reason: 'None: source shape matches ratio (within 3%); scales with no crop.',
+        reason: 'None (crop to fill): source shape matches ratio (within 3%); scales with no crop.',
         aspectDiffRatio: base.aspectDiffRatio,
         barCoverageRatio: base.barCoverageRatio,
       };
     }
     return {
       mode: 'none',
-      reason: `None (fill frame, no padding) — ${cropInfo.label}.`,
+      reason: `None (crop to fill, no padding) — ${cropInfo.label}.`,
       aspectDiffRatio: base.aspectDiffRatio,
       barCoverageRatio: base.barCoverageRatio,
     };
@@ -195,11 +197,9 @@ export function resolveFitMode(
     ...base,
     mode: normalized,
     reason:
-      normalized === 'stretch'
-        ? 'Stretch (distorts the picture to fill target frame)'
-        : normalized === 'letterbox'
-          ? 'Letterbox (pads remaining bars with solid color)'
-          : 'Blur-pad (soft blurred backdrop)',
+      normalized === 'letterbox'
+        ? 'Letterbox (pads remaining bars with solid color)'
+        : 'Blur-pad (soft blurred backdrop)',
   };
 }
 
@@ -207,18 +207,16 @@ export function formatFitLabel(
   requested: FitModeSetting | string,
   resolved: ResolvedFitMode,
 ): string {
-  const norm = requested === 'crop-fill' ? 'none' : requested;
+  const norm = requested === 'crop-fill' || requested === 'stretch' ? 'none' : requested;
   if (norm === 'auto') {
     if (resolved === 'scale') return 'Auto: scale';
     if (resolved === 'blur-pad') return 'Auto: blur-pad';
     if (resolved === 'crop-fill') return 'Auto: trim';
-    if (resolved === 'stretch') return 'Auto: stretch';
     return 'Auto: letterbox';
   }
   if (norm === 'none') {
-    return resolved === 'scale' ? 'None (scales cleanly)' : 'None (crops edges)';
+    return resolved === 'scale' ? 'None (scales cleanly)' : 'None (crop to fill)';
   }
   if (norm === 'blur-pad') return 'Blur-pad';
-  if (norm === 'letterbox') return 'Letterbox';
-  return 'Stretch';
+  return 'Letterbox';
 }

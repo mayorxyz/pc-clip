@@ -1,11 +1,14 @@
 import {
+  AlertCircle,
   ArrowRight,
   Check,
   FileVideo,
   Info,
+  Loader2,
   Pause,
   Play,
   Scissors,
+  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SourceVideo } from '../../types/app';
@@ -35,13 +38,14 @@ interface StepSourceProps {
   onAddFiles: () => Promise<void>;
   onAddFolder: () => Promise<void>;
   onRescanSavedVideos: () => Promise<void>;
-  onSimulateBulk: (count: number) => Promise<void>;
   onDropFiles: (files: File[]) => Promise<void>;
   onToggleSelectSource: (id: string) => void;
   onSelectAllFiltered: (ids: string[]) => void;
   onClearSelection: () => void;
   onFocusSource: (id: string) => void;
   onRemoveSources: (ids: string[]) => void;
+  onEnsureProxy?: (sourceId: string) => void;
+  onCancelProxy?: (sourceId: string) => void;
   cuts: EditableCut[];
   quickEntries: QuickAddedEntry[];
   onQuickAddToCuts: (source: SourceVideo, start: number, end: number, name: string) => void;
@@ -65,13 +69,14 @@ export function StepSource({
   onAddFiles,
   onAddFolder,
   onRescanSavedVideos,
-  onSimulateBulk,
   onDropFiles,
   onToggleSelectSource,
   onSelectAllFiltered,
   onClearSelection,
   onFocusSource,
   onRemoveSources,
+  onEnsureProxy,
+  onCancelProxy,
   cuts,
   quickEntries,
   onQuickAddToCuts,
@@ -128,9 +133,12 @@ export function StepSource({
     setQuickError(null);
   }, [activeQuickSource?.id, activeQuickSource?.duration]);
 
-  const hasPlayableVideo = Boolean(
-    activeQuickSource?.objectUrl && activeQuickSource?.browserPlayable !== false,
-  );
+  const quickPlayUrl =
+    activeQuickSource?.proxyUrl ||
+    (activeQuickSource?.objectUrl && activeQuickSource?.browserPlayable !== false
+      ? activeQuickSource.objectUrl
+      : null);
+  const hasPlayableVideo = Boolean(quickPlayUrl);
 
   const toggleQuickPlay = () => {
     if (!activeQuickSource || activeQuickSource.status === 'unreadable') return;
@@ -141,28 +149,8 @@ export function StepSource({
       } else {
         el.pause();
       }
-    } else {
-      setQuickPlaying((p) => !p);
     }
   };
-
-  useEffect(() => {
-    if (hasPlayableVideo || !quickPlaying || !activeQuickSource || quickDuration <= 0) return;
-    let last = performance.now();
-    let cur = quickCurrentTime;
-    let raf = 0;
-    const step = (now: number) => {
-      const dt = Math.min(0.25, (now - last) / 1000);
-      last = now;
-      cur += dt;
-      if (cur >= quickDuration) cur = 0;
-      setQuickCurrentTime(cur);
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasPlayableVideo, quickPlaying, activeQuickSource?.id, quickDuration]);
 
   const seekQuick = (t: number) => {
     const clamped = Math.max(0, quickDuration > 0 ? Math.min(quickDuration, t) : t);
@@ -226,8 +214,6 @@ export function StepSource({
     return cuts.filter((c) => selSet.has(c.sourceVideoId));
   }, [cuts, selectedSourceIds]);
 
-  const hue = activeQuickSource?.previewHue ?? 24;
-
   return (
     <div className="min-w-0 space-y-5 overflow-x-clip">
       {/* Main Virtualized Source Index */}
@@ -243,7 +229,6 @@ export function StepSource({
         onAddFiles={onAddFiles}
         onAddFolder={onAddFolder}
         onRescanSavedVideos={onRescanSavedVideos}
-        onSimulateBulk={onSimulateBulk}
         onDropFiles={onDropFiles}
         onToggleSelectSource={onToggleSelectSource}
         onSelectAllFiltered={onSelectAllFiltered}
@@ -314,10 +299,10 @@ export function StepSource({
                       {activeQuickSource.errorReason ?? 'Container header could not be parsed.'}
                     </p>
                   </div>
-                ) : hasPlayableVideo ? (
+                ) : hasPlayableVideo && quickPlayUrl ? (
                   <video
                     ref={quickVideoRef}
-                    src={activeQuickSource.objectUrl}
+                    src={quickPlayUrl}
                     playsInline
                     onLoadedMetadata={(e) => {
                       const d = e.currentTarget.duration;
@@ -331,38 +316,84 @@ export function StepSource({
                     className="aspect-video max-h-[360px] w-full cursor-pointer bg-black object-contain"
                   />
                 ) : (
-                  <div
-                    onClick={toggleQuickPlay}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        toggleQuickPlay();
-                      }
-                    }}
-                    className="flex min-h-[280px] cursor-pointer flex-col justify-between p-5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
-                    style={{
-                      background: `radial-gradient(circle at ${25 + ((quickCurrentTime * 8) % 55)}% 35%, hsl(${hue}, 38%, 22%), #141414 72%)`,
-                    }}
-                  >
+                  <div className="flex min-h-[280px] flex-col justify-between bg-[#141414] p-5 text-white">
                     <div className="flex min-w-0 items-center justify-between gap-3 text-xs text-[#E5E1DA]">
                       <span className="min-w-0 truncate font-semibold">
                         {activeQuickSource.relativePath}
                       </span>
                       <span className="font-mono-tabular shrink-0 text-[#A8A39B]">
-                        {activeQuickSource.width ?? 1920}×{activeQuickSource.height ?? 1080} ·{' '}
-                        {activeQuickSource.codec?.toUpperCase() ?? 'H264'}
+                        {activeQuickSource.width ?? '--'}×{activeQuickSource.height ?? '--'} ·{' '}
+                        {activeQuickSource.codec?.toUpperCase() ?? 'VIDEO'}
+                        {activeQuickSource.isHdr ? ' · HDR' : ''}
                       </span>
                     </div>
-                    <div className="my-auto py-4 text-center">
-                      <div className="font-mono-tabular text-3xl font-bold tracking-tight">
-                        {formatTimecode(quickCurrentTime, true)}
-                      </div>
-                      <div className="mt-1 text-xs text-[#A8A39B]">
-                        Click or press Play to scrub preview
-                      </div>
+
+                    <div className="my-auto flex flex-col items-center py-4 text-center">
+                      {activeQuickSource.proxyStatus === 'building' ? (
+                        <>
+                          <Loader2 className="h-7 w-7 animate-spin text-[#F26B35]" aria-hidden="true" />
+                          <p className="mt-2.5 text-sm font-semibold">
+                            Building preview proxy ({activeQuickSource.proxyProgress ?? 0}%)
+                          </p>
+                          <div className="mt-2 h-1.5 w-52 overflow-hidden rounded-full bg-white/15">
+                            <div
+                              className="h-full rounded-full bg-[#F26B35] transition-[width] duration-150"
+                              style={{ width: `${Math.max(4, activeQuickSource.proxyProgress ?? 0)}%` }}
+                            />
+                          </div>
+                          {onCancelProxy && (
+                            <button
+                              type="button"
+                              onClick={() => onCancelProxy(activeQuickSource.id)}
+                              className="mt-3 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 text-xs font-semibold text-white hover:bg-white/20"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Cancel proxy</span>
+                            </button>
+                          )}
+                        </>
+                      ) : activeQuickSource.proxyStatus === 'error' ? (
+                        <>
+                          <AlertCircle className="h-7 w-7 text-[#F04438]" aria-hidden="true" />
+                          <p className="mt-2 text-xs font-semibold text-[#FCA5A5]">
+                            {activeQuickSource.proxyError ?? 'Preview proxy failed.'}
+                          </p>
+                          {onEnsureProxy && window.clipperDesktop && (
+                            <button
+                              type="button"
+                              onClick={() => onEnsureProxy(activeQuickSource.id)}
+                              className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#F26B35] px-4 text-xs font-bold text-[#141414] hover:bg-[#E05A24]"
+                            >
+                              <span>Retry preview proxy</span>
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <FileVideo className="h-7 w-7 text-[#F26B35]" aria-hidden="true" />
+                          <p className="mt-2 text-sm font-semibold">
+                            {activeQuickSource.codec?.toUpperCase() || 'Container'} requires a proxy for live playback
+                          </p>
+                          <p className="mt-1 max-w-md text-xs text-[#A8A39B]">
+                            Quick Cut and Queue exports run directly without waiting for a proxy.
+                          </p>
+                          {onEnsureProxy && window.clipperDesktop ? (
+                            <button
+                              type="button"
+                              onClick={() => onEnsureProxy(activeQuickSource.id)}
+                              className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F26B35] px-4 text-xs font-bold text-[#141414] hover:bg-[#E05A24]"
+                            >
+                              <span>Build fast preview proxy</span>
+                            </button>
+                          ) : (
+                            <p className="mt-2 text-[11px] text-[#78746E]">
+                              Desktop FFmpeg app builds low-res proxies for MKV/AVI/HEVC/HDR.
+                            </p>
+                          )}
+                        </>
+                      )}
                     </div>
+
                     <div className="font-mono-tabular flex items-center justify-between gap-2 text-[11px] text-[#A8A39B]">
                       <span>Start {quickStartText || '00:00:00'}</span>
                       <span>End {quickEndText || '--'}</span>
@@ -374,7 +405,7 @@ export function StepSource({
               <div className="flex items-center gap-3">
                 <button
                   type="button"
-                  disabled={activeQuickSource.status === 'unreadable'}
+                  disabled={!hasPlayableVideo || activeQuickSource.status === 'unreadable'}
                   onClick={toggleQuickPlay}
                   className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 text-xs font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40"
                 >

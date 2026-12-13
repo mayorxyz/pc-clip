@@ -57,13 +57,14 @@ interface CreatePageProps {
   onAddFiles: () => Promise<void>;
   onAddFolder: () => Promise<void>;
   onRescanSavedVideos: () => Promise<void>;
-  onSimulateBulk: (count: number) => Promise<void>;
   onDropFiles: (files: File[]) => Promise<void>;
   onToggleSelectSource: (id: string) => void;
   onSelectAllFiltered: (ids: string[]) => void;
   onClearSelection: () => void;
   onFocusSource: (id: string) => void;
   onRemoveSources: (ids: string[]) => void;
+  onEnsureProxy?: (sourceId: string) => Promise<void> | void;
+  onCancelProxy?: (sourceId: string) => Promise<void> | void;
   settings: AppSettings;
   outputDirName: string | null;
   existingOutputNames?: string[];
@@ -147,7 +148,11 @@ function buildSourceProbe(src: SourceVideo): VideoProbeResult {
     duration: src.duration ?? 120,
     width: src.width ?? 1920,
     height: src.height ?? 1080,
+    codedWidth: src.width ?? 1920,
+    codedHeight: src.height ?? 1080,
     fps: src.fps ?? 30,
+    isVfr: src.isVfr,
+    isHdr: src.isHdr,
     hasAudio: src.hasAudio ?? true,
     codec: src.codec ?? 'h264',
     pixelFormat: src.pixelFormat ?? 'yuv420p',
@@ -221,13 +226,14 @@ export function CreatePage({
   onAddFiles,
   onAddFolder,
   onRescanSavedVideos,
-  onSimulateBulk,
   onDropFiles,
   onToggleSelectSource,
   onSelectAllFiltered,
   onClearSelection,
   onFocusSource,
   onRemoveSources,
+  onEnsureProxy,
+  onCancelProxy,
   settings,
   outputDirName,
   existingOutputNames = [],
@@ -507,14 +513,16 @@ export function CreatePage({
   const togglePlayPause = useCallback(() => {
     if (!focusedSource || focusedSource.status === 'unreadable') return;
     const el = videoRef.current;
-    if (el && focusedSource.objectUrl && focusedSource.browserPlayable !== false) {
+    const hasPlayableUrl = Boolean(
+      focusedSource.proxyUrl ||
+        (focusedSource.objectUrl && focusedSource.browserPlayable !== false),
+    );
+    if (el && hasPlayableUrl) {
       if (el.paused) {
         el.play().catch(() => setIsPlaying(false));
       } else {
         el.pause();
       }
-    } else {
-      setIsPlaying((p) => !p);
     }
   }, [focusedSource]);
 
@@ -2518,13 +2526,14 @@ export function CreatePage({
           onAddFiles={onAddFiles}
           onAddFolder={onAddFolder}
           onRescanSavedVideos={onRescanSavedVideos}
-          onSimulateBulk={onSimulateBulk}
           onDropFiles={onDropFiles}
           onToggleSelectSource={onToggleSelectSource}
           onSelectAllFiltered={onSelectAllFiltered}
           onClearSelection={onClearSelection}
           onFocusSource={onFocusSource}
           onRemoveSources={onRemoveSources}
+          onEnsureProxy={onEnsureProxy}
+          onCancelProxy={onCancelProxy}
           cuts={cuts}
           quickEntries={quickEntries}
           onQuickAddToCuts={handleQuickAddToCuts}
@@ -2619,6 +2628,8 @@ export function CreatePage({
           onDuplicateCut={duplicateCut}
           onRemoveCut={removeCut}
           onAssignSourceFromPanel={handleAssignSourceFromPanel}
+          onEnsureProxy={onEnsureProxy}
+          onCancelProxy={onCancelProxy}
           onBack={() => setActiveStep(1)}
           onNext={() => setActiveStep(3)}
         />
@@ -2655,6 +2666,8 @@ export function CreatePage({
           previewContext={previewContext}
           finishedClip={finishedClip}
           onDismissFinishedClip={onDismissFinishedClip}
+          onEnsureProxy={onEnsureProxy}
+          onCancelProxy={onCancelProxy}
           outputDirName={outputDirName}
           batchSummaryLine={batchSummaryLine}
           blockedSummary={blockedSummary}

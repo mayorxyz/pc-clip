@@ -1,0 +1,59 @@
+name: Build Windows Installer & Portable Exe
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - feat/electron-windows-app
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch Windows GPL FFmpeg binaries & license
+        run: node scripts/fetch-win-ffmpeg.mjs
+
+      - name: Verify bundled FFmpeg binaries & encoders
+        shell: pwsh
+        run: |
+          if (!(Test-Path "resources/bin/ffmpeg.exe")) { throw "Missing resources/bin/ffmpeg.exe" }
+          if (!(Test-Path "resources/bin/ffprobe.exe")) { throw "Missing resources/bin/ffprobe.exe" }
+          if (!(Test-Path "resources/bin/LICENSE.FFmpeg.txt")) { throw "Missing resources/bin/LICENSE.FFmpeg.txt" }
+          $enc = & "resources/bin/ffmpeg.exe" -hide_banner -encoders
+          foreach ($req in @("libx264", "h264_nvenc", "h264_qsv", "h264_amf")) {
+            if (!($enc -match $req)) { throw "FFmpeg build does not include $req" }
+          }
+          Write-Host "Verified libx264, h264_nvenc, h264_qsv, h264_amf support."
+
+      - name: Typecheck and run unit tests
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build Windows NSIS Setup & Portable .exe
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npm run dist:win
+
+      - name: Upload Windows installers
+        uses: actions/upload-artifact@v4
+        with:
+          name: clipper-windows-x64
+          path: |
+            release/*.exe
+            resources/bin/LICENSE.FFmpeg.txt
+          if-no-files-found: error

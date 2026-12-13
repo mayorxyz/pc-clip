@@ -1,10 +1,12 @@
 import {
   AlertTriangle,
   Check,
+  Cpu,
   Download,
   FolderOpen,
   FolderSync,
   Image,
+  RefreshCw,
   RotateCcw,
   Search,
   ShieldCheck,
@@ -12,6 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { ChangeEvent, useEffect, useRef, useState } from 'react';
+import type { EncoderProbeResult } from '../../electron/types';
 import { CutModeSetting, FitModeSetting } from '../engine';
 import { RATIOS, RatioId } from '../utils/configLoader';
 import { isFileSystemAccessSupported } from '../utils/fileSystem';
@@ -33,15 +36,19 @@ interface SettingsPageProps {
   settings: AppSettings;
   onUpdateSettings: (next: AppSettings) => void;
   outputDirHandle: FileSystemDirectoryHandle | null;
+  outputDirPath?: string;
   outputDirPermission: 'granted' | 'prompt' | 'denied' | 'none';
   outputDirMessage: string | null;
   onPickOutputFolder: () => Promise<void>;
+  onPickSavedVideosFolder?: () => Promise<void>;
   onRequestOutputPermission: () => Promise<void>;
   onClearOutputFolder: () => Promise<void>;
   onRegenerateThumbnails: () => Promise<number>;
   onRescanFolder: () => Promise<number>;
   onClearAppCache: () => Promise<void>;
   engineName: string;
+  encoderInfo?: EncoderProbeResult | null;
+  onRefreshEncoders?: () => Promise<void>;
 }
 
 const PATTERN_TOKENS = ['{source}', '{n}', '{start}', '{ratio}', '{date}'] as const;
@@ -59,31 +66,35 @@ type SettingsSectionId =
   | 'storage';
 
 const SECTION_KEYWORDS: Record<SettingsSectionId, string> = {
-  output: 'output folder directory permission filename pattern tokens clash skip ask rename overwrite',
+  output: 'output folder directory permission filename pattern tokens clash skip ask auto-rename',
   sources: 'sources saved videos folder startup scan subfolders recursive desktop index',
-  defaults: 'defaults aspect ratio cut mode auto fast exact fit mode none blur-pad letterbox stretch selection single multiple bulk threshold',
-  video: 'video quality preset draft balanced high crf slider encoder preset fps frame rate container mp4',
+  defaults: 'defaults aspect ratio cut mode auto fast exact fit mode none crop-fill blur-pad letterbox selection single multiple bulk threshold',
+  video: 'video quality preset draft balanced high crf slider encoder preset gpu nvenc qsv amf hardware acceleration cpu fps frame rate container mp4',
   audio: 'audio keep mute bitrate',
   queue: 'queue jobs concurrency auto clear finished retry failed batch',
   library: 'library default view grid list compact large sort thumbnail size regenerate thumbnails rescan folder',
   interface: 'interface theme dark mode light appearance confirm delete sounds notification reduced motion',
   shortcuts: 'shortcuts keyboard keys play pause nudge start end cut',
-  storage: 'storage engine desktop mock cache warning threshold export import json reset defaults',
+  storage: 'storage engine desktop ffmpeg encoders gpu nvenc qsv amf license cache warning threshold export import json reset defaults',
 };
 
 export function SettingsPage({
   settings,
   onUpdateSettings,
   outputDirHandle,
+  outputDirPath,
   outputDirPermission,
   outputDirMessage,
   onPickOutputFolder,
+  onPickSavedVideosFolder,
   onRequestOutputPermission,
   onClearOutputFolder,
   onRegenerateThumbnails,
   onRescanFolder,
   onClearAppCache,
   engineName,
+  encoderInfo,
+  onRefreshEncoders,
 }: SettingsPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [savedFlash, setSavedFlash] = useState(false);
@@ -229,7 +240,11 @@ export function SettingsPage({
                 className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
               >
                 <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>{outputDirHandle ? 'Change folder' : 'Choose folder'}</span>
+                <span>
+                  {outputDirHandle || (window.clipperDesktop && settings.outputFolderPath)
+                    ? 'Change folder'
+                    : 'Choose folder'}
+                </span>
               </button>
               {outputDirHandle && outputDirPermission === 'prompt' && (
                 <button
@@ -241,7 +256,7 @@ export function SettingsPage({
                   <span>Grant permission</span>
                 </button>
               )}
-              {outputDirHandle && (
+              {(outputDirHandle || (window.clipperDesktop && settings.outputFolderPath)) && (
                 <button
                   type="button"
                   onClick={onClearOutputFolder}
@@ -255,17 +270,19 @@ export function SettingsPage({
 
           <div className="rounded-2xl bg-[var(--bg-input)] px-4 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
+              <div className="min-w-0 flex-1">
                 <div className="text-xs text-[var(--text-muted)]">Output destination</div>
-                <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
+                <div className="font-mono-tabular mt-0.5 truncate text-sm font-semibold text-[var(--text-primary)]">
                   {outputDirHandle
                     ? outputDirHandle.name
-                    : 'Simulated desktop output directory (or optional disk folder)'}
+                    : outputDirPath
+                      ? outputDirPath
+                      : 'Browser Downloads folder (choose a folder for direct saves)'}
                 </div>
               </div>
               <span
                 className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                  outputDirPermission === 'granted'
+                  outputDirPermission === 'granted' || (window.clipperDesktop && outputDirPath)
                     ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]'
                     : outputDirPermission === 'prompt'
                       ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
@@ -278,9 +295,11 @@ export function SettingsPage({
                     ? 'Needs permission'
                     : outputDirPermission === 'denied'
                       ? 'Denied'
-                      : fsaSupported
-                        ? 'Default desktop path'
-                        : 'Simulated disk path'}
+                      : window.clipperDesktop && outputDirPath
+                        ? 'Desktop folder'
+                        : fsaSupported
+                          ? 'Default downloads'
+                          : 'Browser downloads'}
               </span>
             </div>
             {outputDirMessage && (
@@ -323,25 +342,31 @@ export function SettingsPage({
               <label className="block text-xs font-semibold text-[var(--text-primary)]">
                 When output file already exists
               </label>
-              <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
-                {(['skip', 'ask', 'rename', 'overwrite'] as NameClashBehavior[]).map((b) => (
+              <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
+                {(
+                  [
+                    { id: 'skip', label: 'Skip' },
+                    { id: 'ask', label: 'Ask' },
+                    { id: 'rename', label: 'Auto-rename' },
+                  ] as Array<{ id: NameClashBehavior; label: string }>
+                ).map((b) => (
                   <button
-                    key={b}
+                    key={b.id}
                     type="button"
-                    onClick={() => updateAndFlash({ ...settings, nameClashBehavior: b })}
-                    className={`min-h-[34px] rounded-full text-xs font-semibold capitalize transition-colors ${
-                      settings.nameClashBehavior === b
+                    onClick={() => updateAndFlash({ ...settings, nameClashBehavior: b.id })}
+                    className={`min-h-[34px] rounded-full px-2 text-xs font-semibold transition-colors ${
+                      settings.nameClashBehavior === b.id
                         ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
                         : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
-                    {b}
+                    {b.label}
                   </button>
                 ))}
               </div>
               <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
-                Skip ignores existing outputs without re-cutting; Ask prompts once or for the
-                remaining batch.
+                Auto-rename adds _1, _2 so existing files are never overwritten. Ask prompts once or
+                applies to the batch.
               </p>
               <label className="mt-2.5 flex cursor-pointer items-center gap-2.5 text-xs text-[var(--text-primary)]">
                 <input
@@ -374,13 +399,27 @@ export function SettingsPage({
               <label className="block text-xs font-semibold text-[var(--text-primary)]">
                 Videos folder path
               </label>
-              <input
-                type="text"
-                value={settings.savedVideosFolder}
-                onChange={(e) => updateAndFlash({ ...settings, savedVideosFolder: e.target.value })}
-                placeholder="~/Videos/Captures"
-                className="font-mono-tabular mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none"
-              />
+              <div className="mt-1.5 flex items-center gap-2">
+                <input
+                  type="text"
+                  value={settings.savedVideosFolder}
+                  onChange={(e) =>
+                    updateAndFlash({ ...settings, savedVideosFolder: e.target.value })
+                  }
+                  placeholder="Videos"
+                  className="font-mono-tabular min-h-[40px] min-w-0 flex-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none"
+                />
+                {onPickSavedVideosFolder && window.clipperDesktop && (
+                  <button
+                    type="button"
+                    onClick={onPickSavedVideosFolder}
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)]"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Browse</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="flex flex-col justify-end gap-2">
@@ -477,10 +516,9 @@ export function SettingsPage({
                 className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs font-semibold text-[var(--text-primary)]"
               >
                 <option value="auto">Auto (smart blur-pad / scale)</option>
-                <option value="none">None (fill frame, crops edges)</option>
+                <option value="none">None (crop to fill)</option>
                 <option value="blur-pad">Blur-pad</option>
                 <option value="letterbox">Letterbox</option>
-                <option value="stretch">Stretch (distorts the picture)</option>
               </Select>
             </div>
           </div>
@@ -630,6 +668,42 @@ export function SettingsPage({
                     MP4 (H.264)
                   </div>
                 </div>
+              </div>
+
+              <div className="border-t border-[var(--border-hairline)] pt-4 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-[var(--text-primary)]">Hardware encoding</span>
+                  {encoderInfo && (
+                    <span className="font-mono-tabular text-[11px] font-semibold text-[var(--accent-text)]">
+                      Active: {settings.hardwareAcceleration === 'cpu' ? 'libx264' : encoderInfo.preferred}
+                    </span>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
+                  {(
+                    [
+                      { id: 'auto', label: 'Auto (NVENC / QSV / AMF → CPU)' },
+                      { id: 'cpu', label: 'CPU only (libx264)' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => updateAndFlash({ ...settings, hardwareAcceleration: opt.id })}
+                      className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors ${
+                        settings.hardwareAcceleration === opt.id
+                          ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  CRF quality and encoder presets automatically map to GPU quality/preset flags when
+                  hardware acceleration is selected, with automatic CPU retry if a GPU run fails.
+                </p>
               </div>
             </div>
           )}
@@ -862,7 +936,7 @@ export function SettingsPage({
                 </button>
                 <button
                   type="button"
-                  disabled={busyAction || !outputDirHandle}
+                  disabled={busyAction || (!outputDirHandle && !outputDirPath)}
                   onClick={async () => {
                     setBusyAction(true);
                     try {
@@ -1003,10 +1077,63 @@ export function SettingsPage({
               </h2>
               <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 Active engine: <span className="font-semibold text-[var(--text-primary)]">{engineName}</span>
+                {encoderInfo?.ffmpegVersion ? ` · ${encoderInfo.ffmpegVersion}` : ''}
               </p>
             </div>
-            <AlertTriangle className="h-4 w-4 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
+            <Cpu className="h-4 w-4 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
           </div>
+
+          {encoderInfo && (
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-[var(--text-primary)]">
+                    Detected Hardware Encoders &amp; FFmpeg
+                  </div>
+                  <div className="font-mono-tabular mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                    Preferred: <strong>{encoderInfo.preferred}</strong>
+                    {encoderInfo.licensePath ? ' · Bundled GPL build (LICENSE.FFmpeg.txt)' : ''}
+                  </div>
+                </div>
+                {onRefreshEncoders && (
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={async () => {
+                      setBusyAction(true);
+                      try {
+                        await onRefreshEncoders();
+                        setActionStatus('Re-tested hardware and software video encoders.');
+                      } finally {
+                        setBusyAction(false);
+                      }
+                    }}
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${busyAction ? 'animate-spin' : ''}`} aria-hidden="true" />
+                    <span>Re-test encoders</span>
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                {encoderInfo.tested.map((t) => (
+                  <span
+                    key={t.encoder}
+                    title={t.reason}
+                    className={`font-mono-tabular inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold ${
+                      t.ok
+                        ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]'
+                        : 'bg-[var(--bg-card)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <span>{t.encoder}</span>
+                    <span>{t.ok ? 'verified' : 'unavailable'}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>

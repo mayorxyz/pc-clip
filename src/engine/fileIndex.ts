@@ -3,19 +3,26 @@ export type SourceStatus = 'probing' | 'ready' | 'unreadable' | 'used';
 export interface IndexedSourceFile {
   id: string;
   name: string;
-  /** Full path or relative path from selected folder, e.g. "2026-Q4/Keynote/cam_a_01.mp4" */
+  /** Full disk path (Electron) or relative path from dropped folder */
   relativePath: string;
   folderName: string;
   sizeBytes: number;
   lastModified: number;
-  /** Real local File when dropped/picked in browser; omitted for simulated desktop disk entries */
+  /** Real local File when dropped/picked in browser preview; optional in Electron disk mode */
   file?: File;
   objectUrl?: string;
+  /** Playable proxy URL when source container/codec requires transcoding for preview */
+  proxyUrl?: string;
+  proxyStatus?: 'idle' | 'building' | 'ready' | 'cancelled' | 'error';
+  proxyProgress?: number;
+  proxyError?: string;
   /** Probed fields filled in gradually without blocking UI */
   duration?: number;
   width?: number;
   height?: number;
   fps?: number;
+  isVfr?: boolean;
+  isHdr?: boolean;
   codec?: string;
   pixelFormat?: string;
   rotation?: 0 | 90 | 180 | 270;
@@ -27,16 +34,14 @@ export interface IndexedSourceFile {
   thumbnailUrl?: string;
   status: 'probing' | 'ready' | 'unreadable';
   errorReason?: string;
-  /** Accent swatch for simulated desktop preview frame */
-  previewHue?: number;
+  missing?: boolean;
 }
 
 export interface ScanFolderOptions {
+  folderPath?: string;
   folderName?: string;
   dirHandle?: FileSystemDirectoryHandle | null;
   includeSubfolders: boolean;
-  /** Optional preset count for instant desktop prototype simulation (e.g. 12 or 2400) */
-  simulateCount?: number;
 }
 
 export interface FileIndex {

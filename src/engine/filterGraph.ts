@@ -47,7 +47,6 @@ function normalizeFfmpegColor(color?: string): string {
  * - `crop-fill`: internal Auto trim for <12% sliver bars, using `cropAlign`.
  * - `blur-pad`: overlays crisp centered fit over blurred background copy.
  * - `letterbox`: pads fitted frame using `letterboxColor`.
- * - `stretch`: scales non-proportionally directly to targetW:targetH.
  */
 export function buildVideoFilterGraph(params: FilterGraphParams): string | null {
   const {
@@ -77,11 +76,6 @@ export function buildVideoFilterGraph(params: FilterGraphParams): string | null 
     }
     const { xExpr, yExpr } = getCropOffsetExpressions(cropAlign);
     return `scale=${targetW}:${targetH}:force_original_aspect_ratio=increase,crop=${targetW}:${targetH}:${xExpr}:${yExpr},setsar=1`;
-  }
-
-  if (fitMode === 'stretch') {
-    if (sameDimensions) return null;
-    return `scale=${targetW}:${targetH}:flags=lanczos,setsar=1`;
   }
 
   if (fitMode === 'letterbox') {

@@ -97,34 +97,32 @@ export function resolveTargetDimensions(
       height = toEven(shortEdge / targetAspect);
     }
   } else {
-    // 'highest': match source ceiling without upscaling
+    // 'highest': match source ceiling without upscaling (and cap 5.8in at 1126x2436 max)
     if (keepSourceShape) {
       width = sw;
       height = sh;
     } else {
       const srcShort = Math.min(sw, sh);
-      const baseShort = Math.min(baseW, baseH);
-      if (srcShort > baseShort && baseShort > 0) {
-        // 4K+ source: preserve higher quality short edge
-        if (targetAspect >= 1) {
-          height = srcShort;
-          width = toEven(srcShort * targetAspect);
-        } else {
-          width = srcShort;
-          height = toEven(srcShort / targetAspect);
+      const srcLong = Math.max(sw, sh);
+      const aspectNorm = Math.max(targetAspect, 1 / Math.max(0.01, targetAspect));
+      let dstMin = Math.min(srcShort, srcLong / aspectNorm);
+      let dstMax = dstMin * aspectNorm;
+
+      if (ratioId === '5.8in') {
+        const capMin = Math.min(baseW, baseH);
+        const capMax = Math.max(baseW, baseH);
+        if (dstMin > capMin || dstMax > capMax) {
+          dstMin = capMin;
+          dstMax = capMax;
         }
-      } else if (srcShort < baseShort) {
-        // Smaller than 1080p source: avoid unwanted upscaling on Highest
-        if (targetAspect >= 1) {
-          height = srcShort;
-          width = toEven(srcShort * targetAspect);
-        } else {
-          width = srcShort;
-          height = toEven(srcShort / targetAspect);
-        }
+      }
+
+      if (targetAspect >= 1) {
+        width = Math.min(srcLong, toEven(dstMax));
+        height = Math.min(srcShort, toEven(dstMin));
       } else {
-        width = baseW;
-        height = baseH;
+        width = Math.min(srcShort, toEven(dstMin));
+        height = Math.min(srcLong, toEven(dstMax));
       }
     }
   }

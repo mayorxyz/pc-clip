@@ -14,15 +14,17 @@ export type LibrarySortOption =
   | 'size-desc'
   | 'size-asc';
 
-export type NameClashBehavior = 'skip' | 'ask' | 'rename' | 'overwrite';
+export type NameClashBehavior = 'skip' | 'ask' | 'rename';
 export type QualityPreset = 'draft' | 'balanced' | 'high' | 'custom';
 export type EncoderPreset = 'ultrafast' | 'superfast' | 'veryfast' | 'fast' | 'medium';
+export type HardwareAccelSetting = 'auto' | 'cpu';
 
 export interface AppSettings {
   // Output
   filenamePattern: string;
   nameClashBehavior: NameClashBehavior;
   autoSaveOutput: boolean;
+  outputFolderPath: string;
   // Sources
   savedVideosFolder: string;
   scanVideosOnStartup: boolean;
@@ -36,6 +38,7 @@ export interface AppSettings {
   crf: number;
   encoderPreset: EncoderPreset;
   fps: 'keep' | 24 | 30 | 60;
+  hardwareAcceleration: HardwareAccelSetting;
   container: 'mp4';
   // Audio
   audioMode: 'keep' | 'mute';
@@ -62,6 +65,7 @@ export interface SavedClipRecord {
   id: string;
   name: string;
   fileName: string;
+  filePath?: string;
   sourceName: string;
   durationSeconds: number;
   layout: CutLayout;
@@ -70,9 +74,11 @@ export interface SavedClipRecord {
   width: number;
   height: number;
   createdAt: number;
-  blob: Blob;
+  blob?: Blob;
   thumbnailDataUrl?: string;
   fromFolderScan?: boolean;
+  missing?: boolean;
+  isHdr?: boolean;
 }
 
 export interface PersistedJobRecord {
@@ -87,12 +93,17 @@ export interface PersistedJobRecord {
   requestedMode?: CutModeSetting;
   fitMode: FitModeSetting;
   segments: Array<{ start: number; end: number }>;
+  parts?: Array<{ sourceId: string; sourcePath: string; start: number; end: number }>;
   segmentsCount: number;
   totalDuration: number;
   status: QueueJobStatus;
   error?: string;
+  logPath?: string;
+  encoderUsed?: string;
+  retriedOnCpu?: boolean;
   savedClipId?: string;
   resultFileName?: string;
+  resultOutputPath?: string;
   resultSizeBytes?: number;
   savedMethod?: 'folder' | 'download' | 'disk';
   retryCount?: number;
@@ -112,9 +123,10 @@ const OUTPUT_DIR_KEY = 'output_dir';
 
 export const DEFAULT_SETTINGS: AppSettings = {
   filenamePattern: '{source}_{n}_{ratio}_{date}',
-  nameClashBehavior: 'ask',
+  nameClashBehavior: 'rename',
   autoSaveOutput: true,
-  savedVideosFolder: '~/Videos/Captures',
+  outputFolderPath: '',
+  savedVideosFolder: 'Videos',
   scanVideosOnStartup: true,
   includeSubfoldersDefault: true,
   defaultLayout: 'original',
@@ -124,6 +136,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   crf: 23,
   encoderPreset: 'veryfast',
   fps: 'keep',
+  hardwareAcceleration: 'auto',
   container: 'mp4',
   audioMode: 'keep',
   audioBitrate: '128k',
@@ -156,20 +169,24 @@ const VALID_RATIOS = new Set<string>([
 
 export function sanitizeSettings(raw: Partial<AppSettings> | null | undefined): AppSettings {
   if (!raw || typeof raw !== 'object') return { ...DEFAULT_SETTINGS };
+  const rawClash = (raw as { nameClashBehavior?: string }).nameClashBehavior;
+  const rawFit = (raw as { defaultFitMode?: string }).defaultFitMode;
+
   return {
     filenamePattern:
       typeof raw.filenamePattern === 'string' && raw.filenamePattern.trim()
         ? raw.filenamePattern
         : DEFAULT_SETTINGS.filenamePattern,
     nameClashBehavior:
-      raw.nameClashBehavior === 'skip' ||
-      raw.nameClashBehavior === 'ask' ||
-      raw.nameClashBehavior === 'rename' ||
-      raw.nameClashBehavior === 'overwrite'
-        ? raw.nameClashBehavior
-        : DEFAULT_SETTINGS.nameClashBehavior,
+      rawClash === 'skip' || rawClash === 'ask' || rawClash === 'rename'
+        ? rawClash
+        : rawClash === 'overwrite'
+          ? 'rename'
+          : DEFAULT_SETTINGS.nameClashBehavior,
     autoSaveOutput:
       typeof raw.autoSaveOutput === 'boolean' ? raw.autoSaveOutput : DEFAULT_SETTINGS.autoSaveOutput,
+    outputFolderPath:
+      typeof raw.outputFolderPath === 'string' ? raw.outputFolderPath.trim() : '',
     savedVideosFolder:
       typeof raw.savedVideosFolder === 'string' && raw.savedVideosFolder.trim()
         ? raw.savedVideosFolder.trim()
@@ -191,13 +208,9 @@ export function sanitizeSettings(raw: Partial<AppSettings> | null | undefined): 
         ? raw.defaultMode
         : DEFAULT_SETTINGS.defaultMode,
     defaultFitMode:
-      raw.defaultFitMode === 'auto' ||
-      raw.defaultFitMode === 'none' ||
-      raw.defaultFitMode === 'blur-pad' ||
-      raw.defaultFitMode === 'letterbox' ||
-      raw.defaultFitMode === 'stretch'
-        ? raw.defaultFitMode
-        : (raw.defaultFitMode as unknown) === 'crop-fill'
+      rawFit === 'auto' || rawFit === 'none' || rawFit === 'blur-pad' || rawFit === 'letterbox'
+        ? rawFit
+        : rawFit === 'crop-fill' || rawFit === 'stretch'
           ? 'none'
           : DEFAULT_SETTINGS.defaultFitMode,
     qualityPreset:
@@ -223,6 +236,10 @@ export function sanitizeSettings(raw: Partial<AppSettings> | null | undefined): 
       raw.fps === 'keep' || raw.fps === 24 || raw.fps === 30 || raw.fps === 60
         ? raw.fps
         : DEFAULT_SETTINGS.fps,
+    hardwareAcceleration:
+      raw.hardwareAcceleration === 'cpu' || raw.hardwareAcceleration === 'auto'
+        ? raw.hardwareAcceleration
+        : DEFAULT_SETTINGS.hardwareAcceleration,
     container: 'mp4',
     audioMode:
       raw.audioMode === 'keep' || raw.audioMode === 'mute'
@@ -305,6 +322,29 @@ export function saveSettings(settings: AppSettings): void {
   } catch {
     // ignore storage quota errors
   }
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    void window.clipperDesktop.storage.saveSettings(settings);
+  }
+}
+
+export async function loadSettingsAsync(): Promise<AppSettings> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    try {
+      const disk = await window.clipperDesktop.storage.loadSettings();
+      if (disk) {
+        const sanitized = sanitizeSettings(disk as Partial<AppSettings>);
+        try {
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(sanitized));
+        } catch {
+          // ignore
+        }
+        return sanitized;
+      }
+    } catch {
+      // fallback
+    }
+  }
+  return loadSettings();
 }
 
 export function loadLastLibraryView(fallback: LibraryViewMode): LibraryViewMode {
@@ -327,6 +367,16 @@ export function saveLastLibraryView(view: LibraryViewMode): void {
   }
 }
 
+export function sanitizeWindowsToken(raw: string, fallback = 'clip'): string {
+  const cleaned = raw
+    .replace(/\.[^.]+$/, '')
+    .replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_')
+    .replace(/\s+/g, ' ')
+    .replace(/[. ]+$/g, '')
+    .trim();
+  return cleaned || fallback;
+}
+
 export function formatFilenameFromPattern(
   pattern: string,
   params: {
@@ -338,8 +388,8 @@ export function formatFilenameFromPattern(
     startSeconds?: number;
   },
 ): string {
-  const sourceBase = params.sourceName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9._-]+/g, '_');
-  const clipBase = params.clipName.replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9._-]+/g, '_') || 'clip';
+  const sourceBase = sanitizeWindowsToken(params.sourceName, 'video');
+  const clipBase = sanitizeWindowsToken(params.clipName, 'clip');
   const ratioToken = params.layout === 'original' ? 'orig' : params.layout.replace(':', 'x');
   const dateToken = new Date().toISOString().slice(0, 10);
   const indexToken = String(params.index).padStart(2, '0');
@@ -356,11 +406,16 @@ export function formatFilenameFromPattern(
     .replace(/\{layout\}/gi, ratioToken)
     .replace(/\{mode\}/gi, params.mode)
     .replace(/\{date\}/gi, dateToken)
-    .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_|_$/g, '');
+    .replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_')
+    .replace(/[. ]+$/g, '')
+    .trim();
 
   return built || clipBase;
+}
+
+function serializeClipForDisk(clip: SavedClipRecord): Omit<SavedClipRecord, 'blob'> {
+  const { blob: _blob, ...rest } = clip;
+  return rest;
 }
 
 function openDB(): Promise<IDBDatabase> {
@@ -384,6 +439,15 @@ function openDB(): Promise<IDBDatabase> {
 }
 
 export async function getAllSavedClips(): Promise<SavedClipRecord[]> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    try {
+      const list = (await window.clipperDesktop.storage.loadLibrary()) as SavedClipRecord[];
+      list.sort((a, b) => b.createdAt - a.createdAt);
+      return list;
+    } catch {
+      return [];
+    }
+  }
   try {
     const db = await openDB();
     return await new Promise((resolve, reject) => {
@@ -402,6 +466,14 @@ export async function getAllSavedClips(): Promise<SavedClipRecord[]> {
 }
 
 export async function saveClipRecord(clip: SavedClipRecord): Promise<void> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    const existing = await getAllSavedClips();
+    const cleaned = serializeClipForDisk(clip);
+    const next = [cleaned, ...existing.filter((c) => c.id !== clip.id)];
+    next.sort((a, b) => b.createdAt - a.createdAt);
+    await window.clipperDesktop.storage.saveLibrary(next);
+    return;
+  }
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(CLIPS_STORE, 'readwrite');
@@ -411,7 +483,20 @@ export async function saveClipRecord(clip: SavedClipRecord): Promise<void> {
   });
 }
 
+export async function saveAllClipsDesktop(clips: SavedClipRecord[]): Promise<void> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    await window.clipperDesktop.storage.saveLibrary(clips.map(serializeClipForDisk));
+  }
+}
+
 export async function deleteClipRecord(id: string): Promise<void> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    const existing = await getAllSavedClips();
+    await window.clipperDesktop.storage.saveLibrary(
+      existing.filter((c) => c.id !== id).map(serializeClipForDisk),
+    );
+    return;
+  }
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(CLIPS_STORE, 'readwrite');
@@ -422,6 +507,15 @@ export async function deleteClipRecord(id: string): Promise<void> {
 }
 
 export async function getAllJobRecords(): Promise<PersistedJobRecord[]> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    try {
+      const list = (await window.clipperDesktop.storage.loadQueue()) as PersistedJobRecord[];
+      list.sort((a, b) => b.createdAt - a.createdAt);
+      return list;
+    } catch {
+      return [];
+    }
+  }
   try {
     const db = await openDB();
     return await new Promise((resolve, reject) => {
@@ -440,6 +534,13 @@ export async function getAllJobRecords(): Promise<PersistedJobRecord[]> {
 }
 
 export async function saveJobRecord(job: PersistedJobRecord): Promise<void> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    const existing = await getAllJobRecords();
+    const next = [job, ...existing.filter((j) => j.id !== job.id)];
+    next.sort((a, b) => b.createdAt - a.createdAt);
+    await window.clipperDesktop.storage.saveQueue(next);
+    return;
+  }
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(JOBS_STORE, 'readwrite');
@@ -451,6 +552,14 @@ export async function saveJobRecord(job: PersistedJobRecord): Promise<void> {
 
 export async function saveManyJobRecords(jobs: PersistedJobRecord[]): Promise<void> {
   if (jobs.length === 0) return;
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    const existing = await getAllJobRecords();
+    const replaceIds = new Set(jobs.map((j) => j.id));
+    const next = [...jobs, ...existing.filter((j) => !replaceIds.has(j.id))];
+    next.sort((a, b) => b.createdAt - a.createdAt);
+    await window.clipperDesktop.storage.saveQueue(next);
+    return;
+  }
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(JOBS_STORE, 'readwrite');
@@ -464,6 +573,11 @@ export async function saveManyJobRecords(jobs: PersistedJobRecord[]): Promise<vo
 }
 
 export async function deleteJobRecord(id: string): Promise<void> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    const existing = await getAllJobRecords();
+    await window.clipperDesktop.storage.saveQueue(existing.filter((j) => j.id !== id));
+    return;
+  }
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(JOBS_STORE, 'readwrite');
@@ -476,6 +590,11 @@ export async function deleteJobRecord(id: string): Promise<void> {
 export async function clearJobRecordsByFilter(
   predicate: (job: PersistedJobRecord) => boolean,
 ): Promise<void> {
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    const existing = await getAllJobRecords();
+    await window.clipperDesktop.storage.saveQueue(existing.filter((item) => !predicate(item)));
+    return;
+  }
   const all = await getAllJobRecords();
   const db = await openDB();
   await new Promise<void>((resolve, reject) => {
@@ -527,12 +646,19 @@ export async function loadOutputDirectoryHandle(): Promise<FileSystemDirectoryHa
 }
 
 export async function clearAppCacheStorage(): Promise<void> {
-  const db = await openDB();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction([CLIPS_STORE, JOBS_STORE], 'readwrite');
-    tx.objectStore(CLIPS_STORE).clear();
-    tx.objectStore(JOBS_STORE).clear();
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
-  });
+  if (typeof window !== 'undefined' && window.clipperDesktop) {
+    await window.clipperDesktop.storage.clearCache();
+  }
+  try {
+    const db = await openDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([CLIPS_STORE, JOBS_STORE], 'readwrite');
+      tx.objectStore(CLIPS_STORE).clear();
+      tx.objectStore(JOBS_STORE).clear();
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // ignore
+  }
 }

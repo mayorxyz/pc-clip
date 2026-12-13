@@ -1,6 +1,6 @@
 {
   "name": "clipper",
-  "description": "Local browser-only video clipper using single-thread FFmpeg WebAssembly.",
+  "description": "Offline Windows desktop video clipper powered by bundled FFmpeg.",
   "requestFramePermissions": [],
   "majorCapabilities": []
 }

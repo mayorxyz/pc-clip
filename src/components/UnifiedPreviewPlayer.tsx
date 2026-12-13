@@ -1,12 +1,14 @@
 import {
+  AlertCircle,
   ChevronLeft,
   ChevronRight,
   FileVideo,
+  Loader2,
   Pause,
   Play,
   Scissors,
+  X,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
 import { SourceVideo } from '../types/app';
 import { formatTimecode } from '../utils/time';
 
@@ -36,6 +38,8 @@ interface UnifiedPreviewPlayerProps {
   onSetStartHere: () => void;
   onSetEndHere: () => void;
   onAddCut: () => void;
+  onEnsureProxy?: (sourceId: string) => void;
+  onCancelProxy?: (sourceId: string) => void;
   large?: boolean;
 }
 
@@ -60,46 +64,17 @@ export function UnifiedPreviewPlayer({
   onSetStartHere,
   onSetEndHere,
   onAddCut,
+  onEnsureProxy,
+  onCancelProxy,
   large = false,
 }: UnifiedPreviewPlayerProps) {
-  const hasRealPlayableVideo = Boolean(source?.objectUrl && source?.browserPlayable !== false);
-  const [simClockPlaying, setSimClockPlaying] = useState(false);
-
-  // When no real video element is driving playback, simulate smooth 30fps timecode advance when playing
-  useEffect(() => {
-    if (hasRealPlayableVideo) {
-      setSimClockPlaying(false);
-      return;
-    }
-    if (!isPlaying || !source || duration <= 0) return;
-    setSimClockPlaying(true);
-
-    let last = performance.now();
-    let raf = 0;
-    let cur = currentTime;
-    const step = (now: number) => {
-      const dt = (now - last) / 1000;
-      last = now;
-      cur = cur + dt;
-      if (cur >= duration) {
-        cur = 0;
-      }
-      onTimeChange(cur);
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => {
-      cancelAnimationFrame(raf);
-      setSimClockPlaying(false);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasRealPlayableVideo, isPlaying, source?.id, duration]);
+  const playUrl =
+    source?.proxyUrl ||
+    (source?.objectUrl && source?.browserPlayable !== false ? source.objectUrl : null);
+  const hasRealPlayableVideo = Boolean(playUrl);
 
   const startPercent = duration > 0 ? Math.min(100, (draftStart / duration) * 100) : 0;
   const endPercent = duration > 0 ? Math.min(100, (draftEnd / duration) * 100) : 0;
-
-  const hue = source?.previewHue ?? 24;
-  const simProgressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
     <div className="@container rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-5">
@@ -133,10 +108,10 @@ export function UnifiedPreviewPlayer({
               {source.errorReason ?? 'FFmpeg could not parse the container header.'}
             </p>
           </div>
-        ) : hasRealPlayableVideo ? (
+        ) : hasRealPlayableVideo && playUrl ? (
           <video
             ref={videoRef}
-            src={source.objectUrl}
+            src={playUrl}
             playsInline
             onLoadedMetadata={(e) => {
               const dur = e.currentTarget.duration;
@@ -154,43 +129,86 @@ export function UnifiedPreviewPlayer({
             }`}
           />
         ) : (
-          /* Simulated Desktop Frame Preview when mocking large disk libraries / ProRes / MKV */
           <div
-            onClick={onTogglePlayPause}
-            role="button"
-            tabIndex={0}
-            aria-label="Toggle simulated playback"
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onTogglePlayPause();
-              }
-            }}
-            className={`relative flex w-full cursor-pointer flex-col justify-between overflow-hidden p-5 text-white ${
+            className={`relative flex w-full flex-col justify-between overflow-hidden bg-[#141414] p-5 text-white ${
               large ? 'min-h-[340px]' : 'min-h-[250px]'
             }`}
-            style={{
-              background: `radial-gradient(circle at ${25 + (simProgressPct % 55)}% 35%, hsl(${hue}, 38%, 22%), #141414 72%)`,
-            }}
           >
             <div className="flex items-center justify-between gap-2 text-xs text-[#E5E1DA]">
               <span className="truncate font-semibold">{source.relativePath}</span>
-              <span className="font-mono-tabular text-[#A8A39B]">
-                {source.width ?? 1920}×{source.height ?? 1080} · {source.codec?.toUpperCase() ?? 'H264'} ·{' '}
-                {source.fps ?? 30} fps
+              <span className="font-mono-tabular shrink-0 text-[#A8A39B]">
+                {source.width ?? '--'}×{source.height ?? '--'} · {source.codec?.toUpperCase() ?? 'VIDEO'} ·{' '}
+                {source.fps ?? 30} fps{source.isHdr ? ' · HDR' : ''}
               </span>
             </div>
 
-            <div className="my-auto flex flex-col items-center text-center">
-              <div className="font-mono-tabular text-3xl font-bold tracking-tight text-white">
-                {formatTimecode(currentTime, true)}
-              </div>
-              <div className="mt-1 text-xs text-[#A8A39B]">
-                {simClockPlaying ? 'Playing desktop proxy frame' : 'Desktop frame proxy · Click or Space to preview'}
-              </div>
+            <div className="my-auto flex flex-col items-center py-4 text-center">
+              {source.proxyStatus === 'building' ? (
+                <>
+                  <Loader2 className="h-8 w-8 animate-spin text-[#F26B35]" aria-hidden="true" />
+                  <div className="mt-2.5 text-sm font-semibold text-white">
+                    Building preview proxy ({source.proxyProgress ?? 0}%)
+                  </div>
+                  <div className="mt-2 h-1.5 w-56 overflow-hidden rounded-full bg-white/15">
+                    <div
+                      className="h-full rounded-full bg-[#F26B35] transition-[width] duration-150"
+                      style={{ width: `${Math.max(4, source.proxyProgress ?? 0)}%` }}
+                    />
+                  </div>
+                  {onCancelProxy && (
+                    <button
+                      type="button"
+                      onClick={() => onCancelProxy(source.id)}
+                      className="mt-3 inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-4 text-xs font-semibold text-white hover:bg-white/20"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Cancel proxy</span>
+                    </button>
+                  )}
+                </>
+              ) : source.proxyStatus === 'error' ? (
+                <>
+                  <AlertCircle className="h-8 w-8 text-[#F04438]" aria-hidden="true" />
+                  <div className="mt-2 text-xs font-semibold text-[#FCA5A5]">
+                    {source.proxyError ?? 'Preview proxy creation failed.'}
+                  </div>
+                  {onEnsureProxy && window.clipperDesktop && (
+                    <button
+                      type="button"
+                      onClick={() => onEnsureProxy(source.id)}
+                      className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#F26B35] px-4 text-xs font-bold text-[#141414] hover:bg-[#E05A24]"
+                    >
+                      <span>Retry preview proxy</span>
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <FileVideo className="h-8 w-8 text-[#F26B35]" aria-hidden="true" />
+                  <div className="mt-2 text-sm font-semibold text-white">
+                    Format requires a temporary preview proxy
+                  </div>
+                  <div className="mt-1 max-w-md text-xs text-[#A8A39B]">
+                    Cutting and queueing still run directly on the original file without waiting.
+                  </div>
+                  {onEnsureProxy && window.clipperDesktop ? (
+                    <button
+                      type="button"
+                      onClick={() => onEnsureProxy(source.id)}
+                      className="mt-3 inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#F26B35] px-4 text-xs font-bold text-[#141414] hover:bg-[#E05A24]"
+                    >
+                      <span>Build fast preview proxy</span>
+                    </button>
+                  ) : (
+                    <div className="mt-2 text-[11px] text-[#78746E]">
+                      Desktop FFmpeg proxy unavailable in browser preview.
+                    </div>
+                  )}
+                </>
+              )}
             </div>
 
-            <div className="flex items-center justify-between text-[11px] text-[#A8A39B]">
+            <div className="font-mono-tabular flex items-center justify-between text-[11px] text-[#A8A39B]">
               <span>In {formatTimecode(draftStart, true)}</span>
               <span>Out {formatTimecode(draftEnd, true)}</span>
             </div>
@@ -277,7 +295,7 @@ export function UnifiedPreviewPlayer({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          disabled={!source || source.status === 'unreadable'}
+          disabled={!hasRealPlayableVideo || !source || source.status === 'unreadable'}
           onClick={onTogglePlayPause}
           className="inline-flex min-h-[42px] min-w-[110px] items-center justify-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-5 py-2 text-xs font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
         >

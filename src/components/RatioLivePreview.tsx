@@ -1,4 +1,4 @@
-import { AlertTriangle, Film, Pause, Play, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Film, Loader2, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CropAlign,
@@ -17,12 +17,17 @@ import { SavedClipRecord } from '../utils/storage';
 import { formatTimecode } from '../utils/time';
 
 interface RatioLivePreviewProps {
+  sourceId?: string | null;
   sourceName: string | null;
   sourceUrl: string | null;
   sourceWidth: number;
   sourceHeight: number;
-  previewHue?: number;
   browserPlayable: boolean;
+  proxyStatus?: 'idle' | 'building' | 'ready' | 'cancelled' | 'error';
+  proxyProgress?: number;
+  proxyError?: string;
+  onEnsureProxy?: (sourceId: string) => void;
+  onCancelProxy?: (sourceId: string) => void;
   start: number;
   end: number;
   ratio: CutLayout;
@@ -50,12 +55,17 @@ const CROP_OBJECT_POSITION: Record<CropAlign, string> = {
 };
 
 export function RatioLivePreview({
+  sourceId,
   sourceName,
   sourceUrl,
   sourceWidth,
   sourceHeight,
-  previewHue = 24,
   browserPlayable,
+  proxyStatus,
+  proxyProgress,
+  proxyError,
+  onEnsureProxy,
+  onCancelProxy,
   start,
   end,
   ratio,
@@ -113,18 +123,25 @@ export function RatioLivePreview({
     [safeW, safeH, targetDims.width, targetDims.height],
   );
 
-  const finishedIsMock =
-    finishedClip?.blob.type === 'application/x-clipper-mock' || finishedClip?.blob.size === 0;
-  const finishedUrl = useMemo(() => {
-    if (!finishedClip || finishedIsMock) return null;
-    return URL.createObjectURL(finishedClip.blob);
-  }, [finishedClip, finishedIsMock]);
+  const { finishedUrl, finishedIsBlob } = useMemo(() => {
+    if (!finishedClip) return { finishedUrl: null, finishedIsBlob: false };
+    if (finishedClip.blob && finishedClip.blob.size > 0) {
+      return { finishedUrl: URL.createObjectURL(finishedClip.blob), finishedIsBlob: true };
+    }
+    if (finishedClip.filePath && window.clipperDesktop) {
+      return {
+        finishedUrl: window.clipperDesktop.files.getMediaUrl(finishedClip.filePath),
+        finishedIsBlob: false,
+      };
+    }
+    return { finishedUrl: null, finishedIsBlob: false };
+  }, [finishedClip]);
 
   useEffect(() => {
     return () => {
-      if (finishedUrl) URL.revokeObjectURL(finishedUrl);
+      if (finishedIsBlob && finishedUrl) URL.revokeObjectURL(finishedUrl);
     };
-  }, [finishedUrl]);
+  }, [finishedIsBlob, finishedUrl]);
 
   useEffect(() => {
     if (finishedClip) return;
@@ -151,10 +168,7 @@ export function RatioLivePreview({
   const toggleSegmentPlayback = () => {
     const fg = fgVideoRef.current;
     const bg = bgVideoRef.current;
-    if (!fg) {
-      setSegmentPlaying((p) => !p);
-      return;
-    }
+    if (!fg) return;
     if (fg.paused) {
       if (fg.currentTime < start || fg.currentTime >= end) {
         fg.currentTime = Math.max(0, start);
@@ -241,7 +255,7 @@ export function RatioLivePreview({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <div className="text-xs font-semibold text-[var(--text-primary)]">
-            Live CSS preview ·{' '}
+            Live output preview ·{' '}
             <span className="font-mono-tabular text-[var(--accent-text)]">{effectiveRatioText}</span>
           </div>
           <div className="font-mono-tabular mt-0.5 text-[11px] text-[var(--text-secondary)]">
@@ -306,8 +320,8 @@ export function RatioLivePreview({
         </div>
       )}
 
-      {/* CSS Aspect & Fit Container */}
-      <div className="flex items-center justify-center rounded-xl bg-[#141414] p-3 border border-[var(--border-hairline)]">
+      {/* Aspect & Fit Container */}
+      <div className="flex items-center justify-center rounded-xl border border-[var(--border-hairline)] bg-[#141414] p-3">
         {sourceUrl && browserPlayable ? (
           <div
             className="relative max-h-[260px] overflow-hidden rounded-lg shadow-inner"
@@ -341,14 +355,13 @@ export function RatioLivePreview({
               className={`relative z-10 h-full w-full cursor-pointer ${
                 isCropping
                   ? 'object-cover'
-                  : fitDecision.mode === 'stretch' || fitDecision.mode === 'scale'
+                  : fitDecision.mode === 'scale'
                     ? 'object-fill'
                     : 'object-contain'
               }`}
             />
           </div>
         ) : (
-          /* CSS Fit Simulation for desktop mock sources / ProRes / MKV */
           <div
             className="relative flex items-center justify-center overflow-hidden rounded-lg shadow-inner"
             style={{
@@ -362,26 +375,15 @@ export function RatioLivePreview({
             {fitDecision.mode === 'blur-pad' && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 scale-110 blur-xl brightness-75"
-                style={{
-                  background: `radial-gradient(circle at 35% 40%, hsl(${previewHue}, 58%, 46%), hsl(${(previewHue + 35) % 360}, 42%, 18%))`,
-                }}
+                className="pointer-events-none absolute inset-0 bg-[#242424] opacity-80"
               />
             )}
 
             <div
-              className="relative z-10 flex flex-col items-center justify-center overflow-hidden border border-white/15 text-center text-white"
+              className="relative z-10 flex flex-col items-center justify-center overflow-hidden border border-white/15 bg-[#1B1B1B] px-3 text-center text-white"
               style={
-                isCropping ||
-                fitDecision.mode === 'stretch' ||
-                fitDecision.mode === 'scale'
-                  ? {
-                      width: '100%',
-                      height: '100%',
-                      background: isCropping
-                        ? `radial-gradient(circle at ${objectPos}, hsl(${previewHue}, 54%, 38%), hsl(${(previewHue + 30) % 360}, 36%, 14%) 70%)`
-                        : `linear-gradient(135deg, hsl(${previewHue}, 44%, 28%), hsl(${(previewHue + 30) % 360}, 36%, 16%))`,
-                    }
+                isCropping || fitDecision.mode === 'scale'
+                  ? { width: '100%', height: '100%' }
                   : {
                       aspectRatio: srcAspectCss,
                       maxWidth: '100%',
@@ -390,20 +392,48 @@ export function RatioLivePreview({
                         safeW / safeH >= targetDims.width / targetDims.height ? '100%' : 'auto',
                       height:
                         safeW / safeH < targetDims.width / targetDims.height ? '100%' : 'auto',
-                      background: `linear-gradient(135deg, hsl(${previewHue}, 44%, 28%), hsl(${(previewHue + 30) % 360}, 36%, 16%))`,
                     }
               }
             >
               <div className="font-mono-tabular text-[11px] font-bold text-[#F26B35]">
                 {targetDims.width}×{targetDims.height}
               </div>
-              <div className="mt-0.5 px-2 text-[10px] text-white/80 truncate max-w-full">
-                {isCropping
-                  ? `none · ${cropAlign}`
-                  : fitDecision.mode === 'stretch'
-                    ? 'stretch (distorts)'
-                    : fitDecision.mode}
+              <div className="mt-0.5 max-w-full truncate px-2 text-[10px] text-white/80">
+                {isCropping ? `none · ${cropAlign}` : fitDecision.mode}
               </div>
+              {sourceId && proxyStatus === 'building' && (
+                <div className="mt-2 flex items-center gap-1.5 text-[10px] text-white/85">
+                  <Loader2 className="h-3 w-3 animate-spin text-[#F26B35]" aria-hidden="true" />
+                  <span>{proxyProgress ?? 0}%</span>
+                  {onCancelProxy && (
+                    <button
+                      type="button"
+                      onClick={() => onCancelProxy(sourceId)}
+                      className="rounded-full bg-white/15 p-0.5 text-white hover:bg-white/25"
+                      aria-label="Cancel proxy"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+              {sourceId &&
+                proxyStatus !== 'building' &&
+                onEnsureProxy &&
+                window.clipperDesktop && (
+                  <button
+                    type="button"
+                    onClick={() => onEnsureProxy(sourceId)}
+                    className="mt-2 rounded-full bg-[#F26B35] px-2.5 py-1 text-[10px] font-bold text-[#141414] hover:bg-[#E05A24]"
+                  >
+                    {proxyStatus === 'error' ? 'Retry proxy' : 'Build preview proxy'}
+                  </button>
+                )}
+              {proxyError && (
+                <div className="mt-1 max-w-full truncate px-2 text-[10px] text-[#FCA5A5]">
+                  {proxyError}
+                </div>
+              )}
             </div>
           </div>
         )}

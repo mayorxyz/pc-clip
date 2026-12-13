@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { EncoderProbeResult } from '../electron/types';
 import { SidebarNav } from './components/SidebarNav';
 import { VideoModal } from './components/VideoModal';
 import {
@@ -7,6 +8,8 @@ import {
   CutEngineError,
   CutJobInput,
   CutLayout,
+  ElectronEngine,
+  ElectronFileIndex,
   FileIndex,
   getCutEngine,
   getFileIndex,
@@ -40,7 +43,9 @@ import {
   getAllSavedClips,
   loadOutputDirectoryHandle,
   loadSettings,
+  loadSettingsAsync,
   PersistedJobRecord,
+  saveAllClipsDesktop,
   saveClipRecord,
   SavedClipRecord,
   saveJobRecord,
@@ -53,19 +58,27 @@ import { generateVideoThumbnail, probeBlobMetadata } from './utils/thumbnails';
 interface ActiveModalClip {
   title: string;
   fileName: string;
-  blob: Blob;
+  blob?: Blob;
+  filePath?: string;
   durationSeconds: number;
   layout: string;
   sizeBytes: number;
 }
 
-type ResolvedClashAction = 'skip' | 'rename' | 'overwrite';
+type ResolvedClashAction = 'skip' | 'rename';
 
 interface ClashPromptState {
   fileName: string;
   batchId?: string;
   applyToBatch: boolean;
   resolve: (choice: ResolvedClashAction, applyBatch: boolean) => void;
+}
+
+interface DefaultDesktopPaths {
+  videosDir: string;
+  defaultOutputDir: string;
+  appDataDir: string;
+  logsDir: string;
 }
 
 function inferRatioFromFilename(fileName: string): CutLayout {
@@ -87,34 +100,9 @@ function inferRatioFromFilename(fileName: string): CutLayout {
   return 'original';
 }
 
-function buildSimulatedClipThumbnail(
-  fileName: string,
-  layout: string,
-  width: number,
-  height: number,
-  accentHex = '#F26B35',
-): string {
-  const safeName = fileName
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .slice(0, 26);
-  const ratioTag = layout === 'original' ? 'ORIG' : layout;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">
-    <defs>
-      <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-        <stop offset="0%" stop-color="#1E1D1B"/>
-        <stop offset="100%" stop-color="#11100F"/>
-      </linearGradient>
-    </defs>
-    <rect width="320" height="180" fill="url(#bg)"/>
-    <circle cx="268" cy="38" r="56" fill="${accentHex}" fill-opacity="0.18"/>
-    <rect x="16" y="16" width="84" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.12"/>
-    <text x="26" y="31" fill="#F26B35" font-family="monospace" font-size="11" font-weight="700">${ratioTag}</text>
-    <text x="16" y="138" fill="#A8A39B" font-family="monospace" font-size="10">${width}×${height}</text>
-    <text x="16" y="158" fill="#FFFFFF" font-family="sans-serif" font-size="13" font-weight="700">${safeName}</text>
-  </svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+function extractFailureLogPath(message: string): string | undefined {
+  const m = message.match(/(?:see log:|log:|Log saved:)\s*([^)]+)\)/i);
+  return m ? m[1].trim() : undefined;
 }
 
 function toPersistedJobRecord(job: QueueJob): PersistedJobRecord {
@@ -134,12 +122,22 @@ function toPersistedJobRecord(job: QueueJob): PersistedJobRecord {
     requestedMode: job.cutInput.requestedMode,
     fitMode: job.cutInput.fitMode ?? 'auto',
     segments: job.cutInput.segments,
+    parts: job.cutInput.parts?.map((p) => ({
+      sourceId: p.sourceId,
+      sourcePath: p.sourcePath,
+      start: p.start,
+      end: p.end,
+    })),
     segmentsCount: job.cutInput.segments.length,
     totalDuration,
     status: job.status,
     error: job.error,
+    logPath: job.logPath,
+    encoderUsed: job.encoderUsed ?? job.result?.encoderUsed,
+    retriedOnCpu: job.retriedOnCpu ?? job.result?.retriedOnCpu,
     savedClipId: job.savedClipId,
     resultFileName: job.result?.fileName,
+    resultOutputPath: job.result?.outputPath,
     resultSizeBytes: job.result?.sizeBytes,
     savedMethod: job.savedMethod,
     retryCount: job.retryCount,
@@ -157,10 +155,10 @@ function fromPersistedJobRecord(
     sourcesSnapshot.find((s) => s.id === rec.sourceId) ??
     sourcesSnapshot.find((s) => s.relativePath === rec.sourcePath || s.name === rec.sourceName);
 
-  const normalizedStatus = rec.status === 'running' ? 'queued' : rec.status;
+  const normalizedStatus = rec.status === 'running' ? 'failed' : rec.status;
   const stage =
     rec.status === 'running'
-      ? 'Resuming in queue'
+      ? 'Interrupted on previous close'
       : rec.status === 'queued'
         ? 'Waiting in queue'
         : rec.status === 'done'
@@ -171,6 +169,11 @@ function fromPersistedJobRecord(
               ? 'Cancelled'
               : 'Failed';
 
+  const errorMsg =
+    rec.status === 'running'
+      ? 'Clipper closed while this job was running. Click Retry to run again cleanly.'
+      : rec.error;
+
   return {
     id: rec.id,
     batchId: rec.batchId,
@@ -180,13 +183,31 @@ function fromPersistedJobRecord(
     status: normalizedStatus,
     progress: normalizedStatus === 'done' || normalizedStatus === 'skipped' ? 100 : 0,
     stage,
-    error: rec.error,
+    encoderUsed: rec.encoderUsed,
+    retriedOnCpu: rec.retriedOnCpu,
+    logPath: rec.logPath,
+    error: errorMsg,
     savedClipId: rec.savedClipId,
     savedMethod: rec.savedMethod,
     retryCount: rec.retryCount ?? 0,
     createdAt: rec.createdAt,
     startedAt: normalizedStatus === 'queued' ? undefined : rec.startedAt,
     finishedAt: normalizedStatus === 'queued' ? undefined : rec.finishedAt,
+    result:
+      normalizedStatus === 'done' && rec.resultFileName
+        ? {
+            fileName: rec.resultFileName,
+            outputPath: rec.resultOutputPath ?? '',
+            mimeType: 'video/mp4',
+            sizeBytes: rec.resultSizeBytes ?? 0,
+            durationSeconds: rec.totalDuration,
+            width: 0,
+            height: 0,
+            encoderUsed: rec.encoderUsed,
+            retriedOnCpu: rec.retriedOnCpu,
+            simulated: false,
+          }
+        : undefined,
     cutInput: {
       id: rec.id,
       sourceId: matchedSource?.id ?? rec.sourceId,
@@ -197,6 +218,18 @@ function fromPersistedJobRecord(
         rec.segments && rec.segments.length > 0
           ? rec.segments
           : [{ start: 0, end: Math.max(1, rec.totalDuration) }],
+      parts: rec.parts?.map((p) => {
+        const partSrc =
+          sourcesSnapshot.find((s) => s.id === p.sourceId) ??
+          sourcesSnapshot.find((s) => s.relativePath === p.sourcePath);
+        return {
+          sourceId: partSrc?.id ?? p.sourceId,
+          sourcePath: p.sourcePath,
+          sourceFile: partSrc?.file,
+          start: p.start,
+          end: p.end,
+        };
+      }),
       mode: rec.mode,
       requestedMode: rec.requestedMode ?? rec.mode,
       layout: rec.layout,
@@ -218,6 +251,8 @@ export default function App() {
 
   const [activePage, setActivePage] = useState<PageId>('library');
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [defaultPaths, setDefaultPaths] = useState<DefaultDesktopPaths | null>(null);
+  const [encoderInfo, setEncoderInfo] = useState<EncoderProbeResult | null>(null);
   const [outputDirHandle, setOutputDirHandle] = useState<FileSystemDirectoryHandle | null>(null);
   const [outputDirPermission, setOutputDirPermission] = useState<
     'granted' | 'prompt' | 'denied' | 'none'
@@ -228,7 +263,7 @@ export default function App() {
   const [clipsLoading, setClipsLoading] = useState(true);
   const [scanningFolder, setScanningFolder] = useState(false);
 
-  // Phase 3 Source Index State
+  // Source Index State
   const [sources, setSources] = useState<SourceVideo[]>([]);
   const sourcesRef = useRef<SourceVideo[]>([]);
   sourcesRef.current = sources;
@@ -258,6 +293,12 @@ export default function App() {
   const [clashPrompt, setClashPrompt] = useState<ClashPromptState | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const effectiveDesktopOutputDir =
+    settings.outputFolderPath || defaultPaths?.defaultOutputDir || '';
+  const outputDirName = window.clipperDesktop
+    ? effectiveDesktopOutputDir
+    : outputDirHandle?.name ?? null;
+
   const syncOpenSourceIds = useCallback(() => {
     setOpenSourceIds(Array.from(openSourcesRef.current));
   }, []);
@@ -271,7 +312,42 @@ export default function App() {
     const isDark = settings.theme === 'dark';
     document.documentElement.classList.toggle('dark', isDark);
     document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+    window.clipperDesktop?.app.setTheme(settings.theme);
   }, [settings.theme]);
+
+  useEffect(() => {
+    if (engineRef.current instanceof ElectronEngine) {
+      engineRef.current.setDefaultOutputDir(effectiveDesktopOutputDir);
+    }
+  }, [effectiveDesktopOutputDir]);
+
+  // Subscribe to proxy build progress from main process
+  useEffect(() => {
+    const bridge = window.clipperDesktop;
+    if (!bridge) return;
+    return bridge.ffmpeg.onProxyProgress((evt) => {
+      setSources((prev) =>
+        prev.map((s) =>
+          s.relativePath === evt.sourcePath
+            ? {
+                ...s,
+                proxyStatus:
+                  evt.status === 'building'
+                    ? 'building'
+                    : evt.status === 'ready'
+                      ? 'ready'
+                      : evt.status === 'error'
+                        ? 'error'
+                        : 'idle',
+                proxyProgress: evt.progress,
+                proxyUrl: evt.mediaUrl ?? s.proxyUrl,
+                proxyError: evt.error,
+              }
+            : s,
+        ),
+      );
+    });
+  }, []);
 
   // Progressive non-blocking source prober
   const runProgressiveProbing = useCallback((items: IndexedSourceFile[]) => {
@@ -325,43 +401,46 @@ export default function App() {
     [runProgressiveProbing],
   );
 
-  // Scan saved Videos folder ONCE on startup if configured
-  useEffect(() => {
-    if (didScanSavedVideosRef.current) return;
-    didScanSavedVideosRef.current = true;
-    if (!settings.scanVideosOnStartup) return;
-
-    let active = true;
-    (async () => {
-      const initial = await fileIndexRef.current.loadSavedVideosFolder(
-        settings.savedVideosFolder,
-        settings.includeSubfoldersDefault,
-      );
-      if (!active || initial.length === 0) return;
-      setSources(initial);
-      setFocusedSourceId(initial[0].id);
-      runProgressiveProbing(initial);
-    })();
-
-    return () => {
-      active = false;
-    };
-  }, [runProgressiveProbing, settings.includeSubfoldersDefault, settings.savedVideosFolder, settings.scanVideosOnStartup]);
-
-  // Initial IndexedDB hydration: clips, persistent queue jobs, and output folder handle
+  // Initial hydration: %APPDATA% settings, default paths, encoders, library clips (with missing-file check), queue, and startup folder scan
   useEffect(() => {
     let active = true;
     (async () => {
-      const [loadedClips, loadedJobs, loadedDir] = await Promise.all([
-        getAllSavedClips(),
-        getAllJobRecords(),
-        loadOutputDirectoryHandle(),
+      const desktop = window.clipperDesktop;
+      const [diskSettings, paths, enc] = await Promise.all([
+        loadSettingsAsync(),
+        desktop ? desktop.storage.getDefaultPaths() : Promise.resolve(null),
+        desktop ? desktop.ffmpeg.detectEncoders().catch(() => null) : Promise.resolve(null),
       ]);
       if (!active) return;
 
+      setSettings(diskSettings);
+      setIncludeSubfolders(diskSettings.includeSubfoldersDefault);
+      if (paths) setDefaultPaths(paths);
+      if (enc) setEncoderInfo(enc);
+
+      const [loadedClips, loadedJobs, loadedDir] = await Promise.all([
+        getAllSavedClips(),
+        getAllJobRecords(),
+        desktop ? Promise.resolve(null) : loadOutputDirectoryHandle(),
+      ]);
+      if (!active) return;
+
+      // Verify on-disk existence for desktop library clips
+      let checkedClips = loadedClips;
+      if (desktop && loadedClips.length > 0) {
+        const diskClips = loadedClips.filter((c) => Boolean(c.filePath));
+        if (diskClips.length > 0) {
+          const stats = await desktop.files.statFiles(diskClips.map((c) => c.filePath!));
+          const existsMap = new Map(stats.map((st) => [st.filePath, st.exists]));
+          checkedClips = loadedClips.map((c) =>
+            c.filePath ? { ...c, missing: existsMap.get(c.filePath) === false } : c,
+          );
+        }
+      }
+
       let effectiveJobs = loadedJobs;
-      if (settings.autoClearDays > 0) {
-        const cutoff = Date.now() - settings.autoClearDays * 86400_000;
+      if (diskSettings.autoClearDays > 0) {
+        const cutoff = Date.now() - diskSettings.autoClearDays * 86400_000;
         await clearJobRecordsByFilter(
           (item) => item.status === 'done' && (item.finishedAt ?? item.createdAt) < cutoff,
         );
@@ -373,15 +452,14 @@ export default function App() {
       const hydratedJobs = effectiveJobs.map((rec) =>
         fromPersistedJobRecord(rec, sourcesRef.current),
       );
-      // Persist any reset 'running' -> 'queued' state cleanly
-      const resetRunning = hydratedJobs.filter(
-        (j, i) => effectiveJobs[i]?.status === 'running' && j.status === 'queued',
+      const resetInterrupted = hydratedJobs.filter(
+        (j, i) => effectiveJobs[i]?.status === 'running' && j.status === 'failed',
       );
-      if (resetRunning.length > 0) {
-        await saveManyJobRecords(resetRunning.map(toPersistedJobRecord));
+      if (resetInterrupted.length > 0) {
+        await saveManyJobRecords(resetInterrupted.map(toPersistedJobRecord));
       }
 
-      setClips(loadedClips);
+      setClips(checkedClips);
       setJobs(hydratedJobs);
       setClipsLoading(false);
 
@@ -392,19 +470,38 @@ export default function App() {
           setOutputDirPermission(perm);
         }
       }
+
+      if (!didScanSavedVideosRef.current && diskSettings.scanVideosOnStartup && desktop) {
+        didScanSavedVideosRef.current = true;
+        const folderToScan =
+          diskSettings.savedVideosFolder === 'Videos' && paths?.videosDir
+            ? paths.videosDir
+            : diskSettings.savedVideosFolder;
+        if (folderToScan) {
+          const initial = await fileIndexRef.current.loadSavedVideosFolder(
+            folderToScan,
+            diskSettings.includeSubfoldersDefault,
+          );
+          if (active && initial.length > 0) {
+            setSources(initial);
+            setFocusedSourceId(initial[0].id);
+            runProgressiveProbing(initial);
+          }
+        }
+      }
     })();
 
     return () => {
       active = false;
     };
-  }, [settings.autoClearDays]);
+  }, [runProgressiveProbing]);
 
   // Cleanup blob objectURLs on unmount
   useEffect(() => {
     return () => {
       probeAbortRef.current?.abort();
       sourcesRef.current.forEach((s) => {
-        if (s.objectUrl) URL.revokeObjectURL(s.objectUrl);
+        if (s.objectUrl && s.objectUrl.startsWith('blob:')) URL.revokeObjectURL(s.objectUrl);
       });
     };
   }, []);
@@ -431,7 +528,50 @@ export default function App() {
     });
   }, []);
 
+  const handleRefreshEncoders = useCallback(async () => {
+    const bridge = window.clipperDesktop;
+    if (!bridge) return;
+    const res = await bridge.ffmpeg.detectEncoders(true);
+    setEncoderInfo(res);
+  }, []);
+
+  const handleEnsureProxy = useCallback(async (sourceId: string) => {
+    const bridge = window.clipperDesktop;
+    if (!bridge) return;
+    const src = sourcesRef.current.find((s) => s.id === sourceId);
+    if (!src || !src.relativePath) return;
+
+    setSources((prev) =>
+      prev.map((s) =>
+        s.id === sourceId
+          ? { ...s, proxyStatus: 'building', proxyProgress: 1, proxyError: undefined }
+          : s,
+      ),
+    );
+    await bridge.ffmpeg.ensureProxy(src.relativePath, src.duration ?? 0, Boolean(src.isHdr));
+  }, []);
+
+  const handleCancelProxy = useCallback(async (sourceId: string) => {
+    const bridge = window.clipperDesktop;
+    if (!bridge) return;
+    const src = sourcesRef.current.find((s) => s.id === sourceId);
+    if (!src || !src.relativePath) return;
+    await bridge.ffmpeg.cancelProxy(src.relativePath);
+    setSources((prev) =>
+      prev.map((s) => (s.id === sourceId ? { ...s, proxyStatus: 'idle', proxyProgress: 0 } : s)),
+    );
+  }, []);
+
   const handleAddFiles = useCallback(async () => {
+    const bridge = window.clipperDesktop;
+    if (bridge && fileIndexRef.current instanceof ElectronFileIndex) {
+      const paths = await bridge.dialogs.openFiles();
+      if (paths.length === 0) return;
+      const indexed = await fileIndexRef.current.scanPaths(paths);
+      appendNewSources(indexed, true);
+      return;
+    }
+
     const picked = await pickVideoFiles(true);
     if (picked.fallbackReason) {
       setNotice(picked.fallbackReason);
@@ -451,6 +591,23 @@ export default function App() {
   );
 
   const handleAddFolder = useCallback(async () => {
+    const bridge = window.clipperDesktop;
+    if (bridge) {
+      const folderPath = await bridge.dialogs.openFolder();
+      if (!folderPath) return;
+      const scanned = await fileIndexRef.current.scanFolder({
+        folderPath,
+        includeSubfolders,
+      });
+      if (scanned.length > 0) {
+        appendNewSources(scanned);
+        setNotice(`Indexed ${scanned.length} video files from "${folderPath}".`);
+      } else {
+        setNotice(`No supported video files found in "${folderPath}".`);
+      }
+      return;
+    }
+
     const picked = await pickSourceDirectory();
     if (picked.cancelled) return;
 
@@ -469,42 +626,33 @@ export default function App() {
       return;
     }
 
-    // Desktop fallback simulation when FSA folder picker is unsupported/blocked in frame
-    const simulated = await fileIndexRef.current.scanFolder({
-      folderName: 'Desktop-Footage',
-      includeSubfolders,
-    });
-    appendNewSources(simulated);
     setNotice(
-      picked.fallbackReason
-        ? `${picked.fallbackReason} (${simulated.length} sources added)`
-        : `Indexed ${simulated.length} desktop folder sources.`,
+      picked.fallbackReason ||
+        'Native folder picker is unavailable in browser preview. Run the desktop app or add video files directly.',
     );
   }, [appendNewSources, includeSubfolders]);
 
   const handleRescanSavedVideos = useCallback(async () => {
+    const folderToScan =
+      window.clipperDesktop && settings.savedVideosFolder === 'Videos' && defaultPaths?.videosDir
+        ? defaultPaths.videosDir
+        : settings.savedVideosFolder;
     const rescanned = await fileIndexRef.current.loadSavedVideosFolder(
-      settings.savedVideosFolder,
+      folderToScan,
       includeSubfolders,
     );
     appendNewSources(rescanned);
-    setNotice(`Scanned ${settings.savedVideosFolder}: ${rescanned.length} files checked.`);
-  }, [appendNewSources, includeSubfolders, settings.savedVideosFolder]);
+    setNotice(`Scanned ${folderToScan}: ${rescanned.length} video files checked.`);
+  }, [appendNewSources, defaultPaths?.videosDir, includeSubfolders, settings.savedVideosFolder]);
 
-  const handleSimulateBulk = useCallback(
-    async (count: number) => {
-      const bulk = await fileIndexRef.current.scanFolder({
-        folderName: 'Archive-2026',
-        includeSubfolders,
-        simulateCount: count,
-      });
-      appendNewSources(bulk);
-      setNotice(
-        `Added ${bulk.length.toLocaleString()} source files to virtualized index. Metadata probing continues in the background.`,
-      );
-    },
-    [appendNewSources, includeSubfolders],
-  );
+  const handlePickSavedVideosFolder = useCallback(async () => {
+    const bridge = window.clipperDesktop;
+    if (!bridge) return;
+    const folderPath = await bridge.dialogs.openFolder();
+    if (!folderPath) return;
+    handleUpdateSettings({ ...settings, savedVideosFolder: folderPath });
+    setNotice(`Saved Videos folder set to ${folderPath}.`);
+  }, [handleUpdateSettings, settings]);
 
   const handleToggleSelectSource = useCallback((id: string) => {
     setSelectedSourceIds((prev) =>
@@ -531,7 +679,7 @@ export default function App() {
     const removeSet = new Set(ids);
     setSources((prev) => {
       prev.forEach((s) => {
-        if (removeSet.has(s.id) && s.objectUrl) {
+        if (removeSet.has(s.id) && s.objectUrl && s.objectUrl.startsWith('blob:')) {
           URL.revokeObjectURL(s.objectUrl);
         }
       });
@@ -547,6 +695,16 @@ export default function App() {
   }, []);
 
   const handlePickOutputFolder = useCallback(async () => {
+    const bridge = window.clipperDesktop;
+    if (bridge) {
+      const folderPath = await bridge.dialogs.openFolder();
+      if (!folderPath) return;
+      handleUpdateSettings({ ...settings, outputFolderPath: folderPath });
+      setOutputDirMessage(null);
+      setNotice(`Output folder set to ${folderPath}.`);
+      return;
+    }
+
     const res = await pickOutputDirectory();
     if (res.error) {
       setOutputDirMessage(res.error);
@@ -560,7 +718,7 @@ export default function App() {
       setOutputDirMessage(null);
       await saveOutputDirectoryHandle(res.handle);
     }
-  }, []);
+  }, [handleUpdateSettings, settings]);
 
   const handleRequestOutputPermission = useCallback(async () => {
     if (!outputDirHandle) return;
@@ -574,10 +732,16 @@ export default function App() {
     setOutputDirPermission('none');
     setOutputDirMessage(null);
     await saveOutputDirectoryHandle(null);
-  }, []);
+    if (settings.outputFolderPath) {
+      handleUpdateSettings({ ...settings, outputFolderPath: '' });
+    }
+  }, [handleUpdateSettings, settings]);
 
   const checkOutputExistsAnywhere = useCallback(
     async (engine: CutEngine, fileName: string): Promise<boolean> => {
+      if (window.clipperDesktop && effectiveDesktopOutputDir) {
+        return await window.clipperDesktop.files.outputExists(effectiveDesktopOutputDir, fileName);
+      }
       if (await engine.outputExists(fileName)) return true;
       if (outputDirHandle) {
         try {
@@ -592,7 +756,7 @@ export default function App() {
       }
       return false;
     },
-    [outputDirHandle],
+    [effectiveDesktopOutputDir, outputDirHandle],
   );
 
   const resolveOutputClashBehavior = useCallback(
@@ -601,16 +765,10 @@ export default function App() {
       fileName: string,
       batchId?: string,
     ): Promise<ResolvedClashAction> => {
-      if (settings.nameClashBehavior === 'overwrite') return 'overwrite';
       if (settings.nameClashBehavior === 'rename') return 'rename';
 
       if (batchId && batchClashDecisionRef.current.has(batchId)) {
-        const cached = batchClashDecisionRef.current.get(batchId)!;
-        if (cached === 'skip') {
-          const exists = await checkOutputExistsAnywhere(engine, fileName);
-          return exists ? 'skip' : 'overwrite';
-        }
-        return cached;
+        return batchClashDecisionRef.current.get(batchId)!;
       }
 
       const exists = await checkOutputExistsAnywhere(engine, fileName);
@@ -639,6 +797,69 @@ export default function App() {
   );
 
   const rescanOutputFolder = useCallback(async (): Promise<number> => {
+    const bridge = window.clipperDesktop;
+    if (bridge && effectiveDesktopOutputDir) {
+      setScanningFolder(true);
+      try {
+        const files = await bridge.files.scanFolder(effectiveDesktopOutputDir, false);
+        const onDiskByPath = new Set(files.map((f) => f.filePath));
+        const existingPaths = new Set(clips.map((c) => c.filePath).filter(Boolean));
+        const existingNames = new Set(clips.map((c) => c.fileName));
+
+        // Update missing status for clips tracked on disk
+        let updatedExisting = false;
+        const refreshedExisting = clips.map((c) => {
+          if (!c.filePath) return c;
+          const nowMissing = !onDiskByPath.has(c.filePath);
+          if (Boolean(c.missing) !== nowMissing) {
+            updatedExisting = true;
+            return { ...c, missing: nowMissing };
+          }
+          return c;
+        });
+
+        const newRecords: SavedClipRecord[] = [];
+        for (const entry of files) {
+          if (existingPaths.has(entry.filePath) || existingNames.has(entry.fileName)) continue;
+          const probe = await bridge.ffmpeg.probe(entry.filePath);
+          if (!probe.readable) continue;
+          const thumb = await bridge.ffmpeg
+            .generateThumbnail(entry.filePath, probe.duration, probe.isHdr)
+            .catch(() => undefined);
+          const record: SavedClipRecord = {
+            id: nextLocalId('clip'),
+            name: entry.fileName.replace(/\.[^.]+$/, ''),
+            fileName: entry.fileName,
+            filePath: entry.filePath,
+            sourceName: 'Output folder',
+            durationSeconds: probe.duration,
+            layout: inferRatioFromFilename(entry.fileName),
+            mode: 'exact',
+            sizeBytes: entry.sizeBytes,
+            width: probe.width,
+            height: probe.height,
+            createdAt: entry.lastModified || Date.now(),
+            thumbnailDataUrl: thumb,
+            fromFolderScan: true,
+            missing: false,
+            isHdr: probe.isHdr,
+          };
+          newRecords.push(record);
+        }
+
+        if (newRecords.length > 0 || updatedExisting) {
+          const merged = [...newRecords, ...refreshedExisting].sort(
+            (a, b) => b.createdAt - a.createdAt,
+          );
+          await saveAllClipsDesktop(merged);
+          setClips(merged);
+        }
+        return files.length;
+      } finally {
+        setScanningFolder(false);
+      }
+    }
+
     if (!outputDirHandle) return 0;
     setScanningFolder(true);
     try {
@@ -682,26 +903,32 @@ export default function App() {
     } finally {
       setScanningFolder(false);
     }
-  }, [clips, outputDirHandle]);
+  }, [clips, effectiveDesktopOutputDir, outputDirHandle]);
 
   const handleRegenerateThumbnails = useCallback(async (): Promise<number> => {
+    const bridge = window.clipperDesktop;
     let updatedCount = 0;
     const nextClips: SavedClipRecord[] = [];
     for (const clip of clips) {
       let thumb: string | undefined;
-      if (clip.blob.type === 'application/x-clipper-mock') {
-        thumb = buildSimulatedClipThumbnail(clip.fileName, clip.layout, clip.width, clip.height);
-      } else {
+      if (clip.filePath && bridge) {
+        thumb = await bridge.ffmpeg
+          .generateThumbnail(clip.filePath, clip.durationSeconds, clip.isHdr)
+          .catch(() => undefined);
+      } else if (clip.blob) {
         thumb = await generateVideoThumbnail(clip.blob);
       }
       if (thumb) {
         const updated = { ...clip, thumbnailDataUrl: thumb };
-        await saveClipRecord(updated);
+        if (!bridge) await saveClipRecord(updated);
         nextClips.push(updated);
         updatedCount++;
       } else {
         nextClips.push(clip);
       }
+    }
+    if (bridge) {
+      await saveAllClipsDesktop(nextClips);
     }
     setClips(nextClips);
     return updatedCount;
@@ -801,7 +1028,7 @@ export default function App() {
 
       (async () => {
         try {
-          // 1. Check output existence / clash behavior ('skip' | 'ask' | 'rename' | 'overwrite')
+          // 1. Check output existence / clash behavior ('skip' | 'ask' | 'rename')
           const rawOutName = /\.(mp4|webm|mov)$/i.test(nextJob.cutInput.outputName)
             ? nextJob.cutInput.outputName
             : `${nextJob.cutInput.outputName}.mp4`;
@@ -828,7 +1055,29 @@ export default function App() {
             return;
           }
 
-          // 2. Open source stream(s) ONCE per source group (including multi-source joined parts)
+          // 2. Preflight disk check in Electron (includes merge temp files)
+          const bridge = window.clipperDesktop;
+          if (bridge) {
+            const totalDurationSec = nextJob.cutInput.parts
+              ? nextJob.cutInput.parts.reduce((sum, p) => sum + Math.max(0.1, p.end - p.start), 0)
+              : nextJob.cutInput.segments.reduce((sum, s) => sum + Math.max(0.1, s.end - s.start), 0);
+            const estBytes = Math.max(2 * 1024 * 1024, Math.round(625_000 * totalDurationSec));
+            const isMergeOrMulti =
+              (nextJob.cutInput.parts?.length ?? 0) > 1 || nextJob.cutInput.segments.length > 1;
+            const diskCheck = await bridge.ffmpeg.checkDiskSpace(
+              effectiveDesktopOutputDir,
+              estBytes,
+              isMergeOrMulti,
+            );
+            if (!diskCheck.ok) {
+              throw new CutEngineError(
+                diskCheck.reason || 'Insufficient free disk space for export and temporary files.',
+                'DISK_WRITE_ERROR',
+              );
+            }
+          }
+
+          // 3. Open source stream(s) metadata if needed
           const sourcesToEnsure: Array<{ id: string; ref: File | string }> = [
             { id: sourceId, ref: nextJob.cutInput.sourceFile ?? nextJob.cutInput.sourcePath },
           ];
@@ -850,8 +1099,15 @@ export default function App() {
             }
           }
 
-          // 3. Execute cut
-          const result = await engine.cut(nextJob.cutInput, (info) => {
+          // 4. Execute cut (ElectronEngine handles exact/fast, GPU/CPU fallback, HDR, VFR, merge)
+          const preparedInput: CutJobInput = {
+            ...nextJob.cutInput,
+            outputDir: effectiveDesktopOutputDir || nextJob.cutInput.outputDir,
+            clashBehavior: clashChoice,
+            hardwareAcceleration: settings.hardwareAcceleration,
+          };
+
+          const result = await engine.cut(preparedInput, (info) => {
             setJobs((prev) =>
               prev.map((j) =>
                 j.id === activeId && j.status === 'running'
@@ -861,26 +1117,27 @@ export default function App() {
                       stage: info.stage,
                       detail: info.detail,
                       step: info.step ?? j.step,
+                      encoderUsed: info.encoderUsed ?? j.encoderUsed,
                     }
                   : j,
               ),
             );
           });
 
-          const thumbnailDataUrl = result.simulated
-            ? buildSimulatedClipThumbnail(
-                result.fileName,
-                nextJob.cutInput.layout,
-                result.width,
-                result.height,
-                nextJob.cutInput.mockAccentHex,
-              )
-            : await generateVideoThumbnail(result.blob);
+          let thumbnailDataUrl: string | undefined;
+          if (bridge && result.outputPath) {
+            thumbnailDataUrl = await bridge.ffmpeg
+              .generateThumbnail(result.outputPath, result.durationSeconds, false)
+              .catch(() => undefined);
+          } else if (result.blob) {
+            thumbnailDataUrl = await generateVideoThumbnail(result.blob);
+          }
 
           const clipRecord: SavedClipRecord = {
             id: nextLocalId('clip'),
-            name: nextJob.cutInput.outputName,
+            name: result.fileName.replace(/\.[^.]+$/, ''),
             fileName: result.fileName,
+            filePath: result.outputPath || undefined,
             sourceName: nextJob.sourceName,
             durationSeconds: result.durationSeconds,
             layout: nextJob.cutInput.layout,
@@ -891,14 +1148,15 @@ export default function App() {
             createdAt: Date.now(),
             blob: result.blob,
             thumbnailDataUrl,
+            missing: false,
           };
 
           await saveClipRecord(clipRecord);
           setClips((prev) => [clipRecord, ...prev]);
           setFinishedCreateClip(clipRecord);
 
-          let savedMethod: 'folder' | 'download' | 'disk' = 'disk';
-          if (settings.autoSaveOutput && outputDirHandle) {
+          let savedMethod: 'folder' | 'download' | 'disk' = result.outputPath ? 'disk' : 'disk';
+          if (!result.outputPath && settings.autoSaveOutput && outputDirHandle && result.blob) {
             const saved = await saveClipToOutput(
               result.blob,
               result.fileName,
@@ -919,6 +1177,8 @@ export default function App() {
             progress: 100,
             stage: 'Complete',
             step: 'saving',
+            encoderUsed: result.encoderUsed,
+            retriedOnCpu: result.retriedOnCpu,
             result,
             savedClipId: clipRecord.id,
             savedMethod,
@@ -934,6 +1194,7 @@ export default function App() {
             err instanceof Error
               ? err.message
               : 'Clip cut failed. Retry this job or switch row to Exact mode.';
+          const logPath = !isCancelled ? extractFailureLogPath(message) : undefined;
 
           const latestVersion = jobsRef.current.find((j) => j.id === activeId) ?? nextJob;
           const retriesUsed = latestVersion.retryCount ?? 0;
@@ -948,6 +1209,7 @@ export default function App() {
               step: undefined,
               detail: message,
               error: undefined,
+              logPath,
               retryCount: nextRetry,
             };
             setJobs((prev) => prev.map((j) => (j.id === activeId ? retryJob : j)));
@@ -959,6 +1221,7 @@ export default function App() {
               status: isCancelled ? 'cancelled' : 'failed',
               stage: isCancelled ? 'Cancelled' : 'Failed',
               error: isCancelled ? undefined : message,
+              logPath,
               startedAt,
               finishedAt,
             };
@@ -994,12 +1257,14 @@ export default function App() {
       })();
     }
   }, [
+    effectiveDesktopOutputDir,
     jobs,
     queueTick,
     outputDirHandle,
     resolveOutputClashBehavior,
     settings.autoRetryFailed,
     settings.autoSaveOutput,
+    settings.hardwareAcceleration,
     settings.notifyOnFinish,
     settings.queueConcurrency,
     syncOpenSourceIds,
@@ -1057,19 +1322,13 @@ export default function App() {
     if (!target) return;
     const retried: QueueJob = {
       ...target,
-      cutInput: {
-        ...target.cutInput,
-        // Mark retried so deterministic mock transient test failures pass on retry
-        outputName: target.cutInput.outputName.includes('_retried')
-          ? target.cutInput.outputName
-          : target.cutInput.outputName,
-      },
       status: 'queued',
       progress: 0,
       stage: 'Waiting in queue (retry)',
       step: undefined,
       detail: undefined,
       error: undefined,
+      logPath: undefined,
       result: undefined,
       finishedAt: undefined,
     };
@@ -1093,6 +1352,7 @@ export default function App() {
           step: undefined,
           detail: undefined,
           error: undefined,
+          logPath: undefined,
           result: undefined,
           finishedAt: undefined,
         };
@@ -1127,18 +1387,34 @@ export default function App() {
     await clearJobRecordsByFilter((j) => j.status !== 'queued' && j.status !== 'running');
   }, []);
 
+  const handleRevealClip = useCallback(async (filePath: string) => {
+    if (!window.clipperDesktop) return;
+    await window.clipperDesktop.files.revealInFolder(filePath);
+  }, []);
+
+  const handleOpenLog = useCallback(async (logPath: string) => {
+    if (!window.clipperDesktop) return;
+    await window.clipperDesktop.files.openPath(logPath);
+  }, []);
+
   const handleSaveClip = useCallback(
-    async (clip: Pick<SavedClipRecord, 'blob' | 'fileName'>) => {
-      const behavior: 'rename' | 'overwrite' =
-        settings.nameClashBehavior === 'overwrite' ? 'overwrite' : 'rename';
-      const res = await saveClipToOutput(clip.blob, clip.fileName, outputDirHandle, behavior);
+    async (clip: Pick<SavedClipRecord, 'blob' | 'fileName' | 'filePath'>) => {
+      if (clip.filePath && window.clipperDesktop) {
+        await window.clipperDesktop.files.revealInFolder(clip.filePath);
+        return;
+      }
+      if (!clip.blob) {
+        setNotice('Video file is only stored on disk.');
+        return;
+      }
+      const res = await saveClipToOutput(clip.blob, clip.fileName, outputDirHandle, 'rename');
       setNotice(
         res.method === 'folder'
           ? `Saved ${res.savedName} to output folder.`
           : `Downloaded ${res.savedName}.`,
       );
     },
-    [outputDirHandle, settings.nameClashBehavior],
+    [outputDirHandle],
   );
 
   const handleRenameClip = useCallback(
@@ -1153,9 +1429,18 @@ export default function App() {
           .replace(/\.[^.]+$/, '')
           .replace(/[<>:"/\\|?*\x00-\x1f]/g, '_')
           .trim() || target.name;
-      const nextFileName = `${safeBase}${ext}`;
+      let nextFileName = `${safeBase}${ext}`;
+      let nextFilePath = target.filePath;
 
-      if (outputDirHandle) {
+      if (target.filePath && window.clipperDesktop) {
+        const res = await window.clipperDesktop.files.renameFile(target.filePath, safeBase);
+        if (!res.ok) {
+          setNotice(res.error || 'Could not rename clip file on disk.');
+          return;
+        }
+        nextFilePath = res.newPath ?? target.filePath;
+        nextFileName = res.fileName ?? nextFileName;
+      } else if (outputDirHandle) {
         await renameFileInOutputDirectory(outputDirHandle, target.fileName, nextFileName);
       }
 
@@ -1163,6 +1448,7 @@ export default function App() {
         ...target,
         name: safeBase,
         fileName: nextFileName,
+        filePath: nextFilePath,
       };
       await saveClipRecord(updated);
       setClips((prev) => prev.map((c) => (c.id === id ? updated : c)));
@@ -1177,7 +1463,9 @@ export default function App() {
       const targets = clips.filter((c) => idSet.has(c.id));
       for (const clip of targets) {
         await deleteClipRecord(clip.id);
-        if (outputDirHandle) {
+        if (clip.filePath && window.clipperDesktop) {
+          await window.clipperDesktop.files.deleteFile(clip.filePath);
+        } else if (outputDirHandle) {
           await deleteFileInOutputDirectory(outputDirHandle, clip.fileName);
         }
       }
@@ -1230,7 +1518,7 @@ export default function App() {
               defaultSort={settings.libraryDefaultSort}
               thumbnailSize={settings.thumbnailSize}
               confirmBeforeDelete={settings.confirmBeforeDelete}
-              outputDirName={outputDirHandle?.name ?? null}
+              outputDirName={outputDirName}
               scanningFolder={scanningFolder}
               onRescanFolder={async () => {
                 const count = await rescanOutputFolder();
@@ -1241,12 +1529,14 @@ export default function App() {
                   title: clip.name,
                   fileName: clip.fileName,
                   blob: clip.blob,
+                  filePath: clip.filePath,
                   durationSeconds: clip.durationSeconds,
                   layout: clip.layout === 'original' ? 'Original' : clip.layout,
                   sizeBytes: clip.sizeBytes,
                 })
               }
               onSaveClip={(clip) => handleSaveClip(clip)}
+              onRevealClip={handleRevealClip}
               onRenameClip={handleRenameClip}
               onDeleteClips={handleDeleteClips}
               onGoToCreate={() => setActivePage('create')}
@@ -1265,15 +1555,16 @@ export default function App() {
               onAddFiles={handleAddFiles}
               onAddFolder={handleAddFolder}
               onRescanSavedVideos={handleRescanSavedVideos}
-              onSimulateBulk={handleSimulateBulk}
               onDropFiles={handleDropFiles}
               onToggleSelectSource={handleToggleSelectSource}
               onSelectAllFiltered={handleSelectAllFiltered}
               onClearSelection={handleClearSelection}
               onFocusSource={setFocusedSourceId}
               onRemoveSources={handleRemoveSources}
+              onEnsureProxy={handleEnsureProxy}
+              onCancelProxy={handleCancelProxy}
               settings={settings}
-              outputDirName={outputDirHandle?.name ?? null}
+              outputDirName={outputDirName}
               existingOutputNames={[
                 ...clips.map((c) => c.name),
                 ...jobs
@@ -1312,6 +1603,7 @@ export default function App() {
                   title: clip.name,
                   fileName: clip.fileName,
                   blob: clip.blob,
+                  filePath: clip.filePath,
                   durationSeconds: clip.durationSeconds,
                   layout: clip.layout === 'original' ? 'Original' : clip.layout,
                   sizeBytes: clip.sizeBytes,
@@ -1323,12 +1615,15 @@ export default function App() {
                   title: job.cutInput.outputName,
                   fileName: job.result.fileName,
                   blob: job.result.blob,
+                  filePath: job.result.outputPath,
                   durationSeconds: job.result.durationSeconds,
                   layout: job.cutInput.layout === 'original' ? 'Original' : job.cutInput.layout,
                   sizeBytes: job.result.sizeBytes,
                 });
               }}
               onSaveClip={(clip) => handleSaveClip(clip)}
+              onRevealClip={handleRevealClip}
+              onOpenLog={handleOpenLog}
               onGoToCreate={() => setActivePage('create')}
               onGoToLibrary={() => setActivePage('library')}
             />
@@ -1339,15 +1634,19 @@ export default function App() {
               settings={settings}
               onUpdateSettings={handleUpdateSettings}
               outputDirHandle={outputDirHandle}
+              outputDirPath={effectiveDesktopOutputDir}
               outputDirPermission={outputDirPermission}
               outputDirMessage={outputDirMessage}
               onPickOutputFolder={handlePickOutputFolder}
+              onPickSavedVideosFolder={handlePickSavedVideosFolder}
               onRequestOutputPermission={handleRequestOutputPermission}
               onClearOutputFolder={handleClearOutputFolder}
               onRegenerateThumbnails={handleRegenerateThumbnails}
               onRescanFolder={rescanOutputFolder}
               onClearAppCache={handleClearAppCache}
               engineName={engineRef.current.name}
+              encoderInfo={encoderInfo}
+              onRefreshEncoders={handleRefreshEncoders}
             />
           )}
         </main>
@@ -1369,8 +1668,8 @@ export default function App() {
               <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
                 {clashPrompt.fileName}
               </span>{' '}
-              already exists in the output directory. Skip cutting this clip, keep both, or
-              overwrite?
+              already exists in the output directory. Skip cutting this clip or keep both files
+              with auto-numbering?
             </p>
 
             {clashPrompt.batchId && (
@@ -1410,18 +1709,7 @@ export default function App() {
                 }}
                 className="min-h-[40px] rounded-full bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
               >
-                Keep both (Rename)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const { resolve, applyToBatch } = clashPrompt;
-                  setClashPrompt(null);
-                  resolve('overwrite', applyToBatch);
-                }}
-                className="min-h-[40px] rounded-full border border-[#B42318]/40 bg-[var(--status-err-bg)] px-4 py-2 text-xs font-semibold text-[var(--status-err-text)] hover:bg-[var(--status-err-bg-hover)]"
-              >
-                Overwrite
+                Keep both (Auto-rename)
               </button>
             </div>
           </div>
@@ -1433,12 +1721,17 @@ export default function App() {
           title={modalClip.title}
           fileName={modalClip.fileName}
           blob={modalClip.blob}
+          filePath={modalClip.filePath}
           durationSeconds={modalClip.durationSeconds}
           layout={modalClip.layout}
           sizeBytes={modalClip.sizeBytes}
           onClose={() => setModalClip(null)}
           onDownload={() =>
-            handleSaveClip({ blob: modalClip.blob, fileName: modalClip.fileName })
+            handleSaveClip({
+              blob: modalClip.blob,
+              fileName: modalClip.fileName,
+              filePath: modalClip.filePath,
+            })
           }
         />
       )}

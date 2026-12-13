@@ -24,6 +24,9 @@ export interface QueueJob {
   stage: string;
   detail?: string;
   step?: CutStep;
+  encoderUsed?: string;
+  retriedOnCpu?: boolean;
+  logPath?: string;
   error?: string;
   result?: CutResult;
   savedClipId?: string;

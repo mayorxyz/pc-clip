@@ -92,9 +92,12 @@ export function MergedSequencePreview({
     return () => cancelAnimationFrame(raf);
   }, [isPlaying, slices.length, totalDuration]);
 
-  const activeHasRealVideo = Boolean(
-    activeSlice?.source?.objectUrl && activeSlice.source.browserPlayable !== false,
-  );
+  const activePlayUrl =
+    activeSlice?.source?.proxyUrl ||
+    (activeSlice?.source?.objectUrl && activeSlice.source.browserPlayable !== false
+      ? activeSlice.source.objectUrl
+      : null);
+  const activeHasRealVideo = Boolean(activePlayUrl);
 
   // Keep real <video> element aligned to activeSlice.start + offset
   useEffect(() => {
@@ -164,11 +167,11 @@ export function MergedSequencePreview({
 
       {/* Viewport */}
       <div className="relative overflow-hidden rounded-2xl bg-black">
-        {activeHasRealVideo && activeSlice?.source?.objectUrl ? (
+        {activeHasRealVideo && activePlayUrl && activeSlice?.source ? (
           <video
             ref={videoRef}
             key={activeSlice.source.id}
-            src={activeSlice.source.objectUrl}
+            src={activePlayUrl}
             playsInline
             muted={false}
             onClick={() => setIsPlaying((p) => !p)}
@@ -186,10 +189,7 @@ export function MergedSequencePreview({
                 setIsPlaying((p) => !p);
               }
             }}
-            className="flex aspect-video max-h-[250px] w-full cursor-pointer flex-col justify-between p-5"
-            style={{
-              background: `radial-gradient(circle at 30% 35%, hsl(${activeSlice?.source?.previewHue ?? 24}, 40%, 24%), #11100F 75%)`,
-            }}
+            className="flex aspect-video max-h-[250px] w-full cursor-pointer flex-col justify-between bg-[#141414] p-5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#D8D3CA]">
               <span className="font-mono-tabular font-bold text-[#F26B35]">

@@ -2,6 +2,7 @@ import {
   Camera,
   Download,
   Film,
+  FolderOpen,
   Maximize2,
   Pause,
   Play,
@@ -18,7 +19,8 @@ import { formatBytes, formatDurationHuman, formatTimecode } from '../utils/time'
 interface VideoModalProps {
   title: string;
   fileName: string;
-  blob: Blob;
+  blob?: Blob;
+  filePath?: string;
   durationSeconds: number;
   layout: string;
   sizeBytes: number;
@@ -32,24 +34,27 @@ export function VideoModal({
   title,
   fileName,
   blob,
+  filePath,
   durationSeconds,
   layout,
   sizeBytes,
   onClose,
   onDownload,
 }: VideoModalProps) {
-  const isMockBlob =
-    blob.type === 'application/x-clipper-mock' || blob.size === 0;
-
-  const objectUrl = useMemo(
-    () => (isMockBlob ? null : URL.createObjectURL(blob)),
-    [blob, isMockBlob],
-  );
+  const { mediaUrl, isBlobUrl } = useMemo(() => {
+    if (blob && blob.size > 0) {
+      return { mediaUrl: URL.createObjectURL(blob), isBlobUrl: true };
+    }
+    if (filePath && window.clipperDesktop) {
+      return { mediaUrl: window.clipperDesktop.files.getMediaUrl(filePath), isBlobUrl: false };
+    }
+    return { mediaUrl: null, isBlobUrl: false };
+  }, [blob, filePath]);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(Boolean(mediaUrl));
   const [currentTime, setCurrentTime] = useState(0);
   const [mediaDuration, setMediaDuration] = useState(
     durationSeconds > 0 ? durationSeconds : 8,
@@ -68,78 +73,46 @@ export function VideoModal({
   useEffect(() => {
     setCurrentTime(0);
     setMediaDuration(durationSeconds > 0 ? durationSeconds : 8);
-    setIsPlaying(!isMockBlob);
+    setIsPlaying(Boolean(mediaUrl));
     setSnapshotNotice(null);
-  }, [objectUrl, durationSeconds, isMockBlob]);
+  }, [mediaUrl, durationSeconds]);
 
   useEffect(() => {
     return () => {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      if (isBlobUrl && mediaUrl) URL.revokeObjectURL(mediaUrl);
     };
-  }, [objectUrl]);
+  }, [isBlobUrl, mediaUrl]);
 
   // Sync playbackRate, volume, mute, loop onto real <video>
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
     el.playbackRate = playbackRate;
-  }, [playbackRate, objectUrl]);
+  }, [playbackRate, mediaUrl]);
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
     el.volume = Math.max(0, Math.min(1, volume));
     el.muted = isMuted;
-  }, [volume, isMuted, objectUrl]);
+  }, [volume, isMuted, mediaUrl]);
 
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
     el.loop = isLooping;
-  }, [isLooping, objectUrl]);
+  }, [isLooping, mediaUrl]);
 
   // Auto-play real video when URL is ready
   useEffect(() => {
     const el = videoRef.current;
-    if (!el || !objectUrl) return;
+    if (!el || !mediaUrl) return;
     el.play()
       .then(() => setIsPlaying(true))
       .catch(() => setIsPlaying(false));
-  }, [objectUrl]);
-
-  // Simulated clock for mock blobs
-  useEffect(() => {
-    if (!isMockBlob || !isPlaying) return;
-    let last = performance.now();
-    let raf = 0;
-    const tick = (now: number) => {
-      const dt = ((now - last) / 1000) * playbackRate;
-      last = now;
-      setCurrentTime((prev) => {
-        const next = prev + dt;
-        if (next >= effectiveDuration) {
-          if (isLooping) return 0;
-          setIsPlaying(false);
-          return effectiveDuration;
-        }
-        return next;
-      });
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [isMockBlob, isPlaying, playbackRate, effectiveDuration, isLooping]);
+  }, [mediaUrl]);
 
   const togglePlay = useCallback(() => {
-    if (isMockBlob) {
-      setIsPlaying((prev) => {
-        if (!prev && currentTime >= effectiveDuration - 0.05) {
-          setCurrentTime(0);
-        }
-        return !prev;
-      });
-      return;
-    }
     const el = videoRef.current;
     if (!el) return;
     if (el.paused) {
@@ -147,13 +120,13 @@ export function VideoModal({
     } else {
       el.pause();
     }
-  }, [isMockBlob, currentTime, effectiveDuration]);
+  }, []);
 
   const seekTo = useCallback(
     (timeSec: number) => {
       const clamped = Math.max(0, Math.min(effectiveDuration, timeSec));
       setCurrentTime(clamped);
-      if (videoRef.current && objectUrl) {
+      if (videoRef.current && mediaUrl) {
         try {
           videoRef.current.currentTime = clamped;
         } catch {
@@ -161,7 +134,7 @@ export function VideoModal({
         }
       }
     },
-    [effectiveDuration, objectUrl],
+    [effectiveDuration, mediaUrl],
   );
 
   const nudgeBy = useCallback(
@@ -201,7 +174,7 @@ export function VideoModal({
 
   const handleSnapshot = useCallback(() => {
     const baseName = fileName.replace(/\.[^.]+$/, '') || 'frame';
-    if (videoRef.current && objectUrl) {
+    if (videoRef.current && mediaUrl) {
       const el = videoRef.current;
       const w = el.videoWidth || 1280;
       const h = el.videoHeight || 720;
@@ -229,9 +202,9 @@ export function VideoModal({
         }
       }
     }
-    setSnapshotNotice('Snapshot unavailable for simulated clip');
+    setSnapshotNotice('Snapshot unavailable until video loads');
     window.setTimeout(() => setSnapshotNotice(null), 2200);
-  }, [fileName, objectUrl, currentTime]);
+  }, [fileName, mediaUrl, currentTime]);
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -311,8 +284,8 @@ export function VideoModal({
             <button
               type="button"
               onClick={handleSnapshot}
-              disabled={isMockBlob}
-              title={isMockBlob ? 'Available on rendered video files' : 'Capture frame PNG'}
+              disabled={!mediaUrl}
+              title={!mediaUrl ? 'Available when video is loaded' : 'Capture frame PNG'}
               className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
@@ -324,8 +297,17 @@ export function VideoModal({
               onClick={onDownload}
               className="inline-flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-full bg-[var(--btn-primary-bg)] px-4 text-xs font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
             >
-              <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Export file</span>
+              {filePath && window.clipperDesktop ? (
+                <>
+                  <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Show in folder</span>
+                </>
+              ) : (
+                <>
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Export file</span>
+                </>
+              )}
             </button>
 
             <button
@@ -345,10 +327,10 @@ export function VideoModal({
           className="flex flex-1 flex-col justify-between bg-[#141414] p-4 text-white sm:p-5"
         >
           <div className="relative flex min-h-[240px] flex-1 items-center justify-center overflow-hidden rounded-2xl bg-black">
-            {objectUrl ? (
+            {mediaUrl ? (
               <video
                 ref={videoRef}
-                src={objectUrl}
+                src={mediaUrl}
                 playsInline
                 onClick={togglePlay}
                 onLoadedMetadata={(e) => {
@@ -364,17 +346,11 @@ export function VideoModal({
                 className="max-h-[58vh] w-full cursor-pointer object-contain focus-visible:outline-none"
               />
             ) : (
-              <div
-                onClick={togglePlay}
-                className="flex h-full min-h-[260px] w-full cursor-pointer flex-col items-center justify-center bg-gradient-to-br from-[#1F1D1B] via-[#161616] to-[#261A14] p-6 text-center"
-              >
+              <div className="flex h-full min-h-[260px] w-full flex-col items-center justify-center bg-[#141414] p-6 text-center">
                 <Film className="h-10 w-10 text-[#F26B35]" aria-hidden="true" />
                 <div className="mt-3 text-sm font-semibold">{fileName}</div>
-                <div className="font-mono-tabular mt-1 text-2xl font-bold text-[#F26B35]">
-                  {formatTimecode(currentTime, true)}
-                </div>
                 <div className="mt-1 text-xs text-[#A8A39B]">
-                  Simulated desktop output preview · {layout}
+                  Video file could not be loaded for playback · {layout}
                 </div>
               </div>
             )}

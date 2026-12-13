@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { getRatioConfig, resolveTargetDimensions } from '../utils/configLoader';
 import { buildVideoFilterGraph } from './filterGraph';
 import { chooseFit, describeNoneCrop, formatFitLabel, resolveFitMode } from './fitMode';
 import { resolveCutMode } from './types';
@@ -40,12 +41,24 @@ for (const tc of cases) {
 // None fit mode: fills frame at target ratio and crops edges (or scales cleanly when within 3%)
 const nonePortrait = resolveFitMode('none', 1920, 1080, 1080, 1920, '9:16');
 assert.equal(nonePortrait.mode, 'none');
-assert.equal(formatFitLabel('none', nonePortrait.mode), 'None (crops edges)');
+assert.equal(formatFitLabel('none', nonePortrait.mode), 'None (crop to fill)');
 const cropPortrait = describeNoneCrop(1920, 1080, 1080, 1920);
 assert.equal(cropPortrait.crops, true);
 assert.equal(cropPortrait.axis, 'width');
 assert.equal(cropPortrait.percent, 68);
 assert.equal(cropPortrait.label, 'Crops 68% of the width');
+
+// Legacy stretch setting migrates cleanly to None (crop to fill)
+assert.equal(resolveFitMode('stretch', 1920, 1080, 1080, 1920, '9:16').mode, 'none');
+
+// 5.8in preset max 1126x2436 and proportional no-upscale on smaller sources
+const phoneCfg = getRatioConfig('5.8in');
+assert.equal(phoneCfg.width, 1126);
+assert.equal(phoneCfg.height, 2436);
+const phoneFrom1080 = resolveTargetDimensions('5.8in', 'none', 1920, 1080, 'highest');
+assert.equal(phoneFrom1080.width % 2, 0);
+assert.equal(phoneFrom1080.height % 2, 0);
+assert.ok(phoneFrom1080.height <= 1920 && phoneFrom1080.width <= 1126);
 
 const noneSquare = resolveFitMode('none', 1920, 1080, 1080, 1080, '1:1');
 assert.equal(noneSquare.mode, 'none');
@@ -103,5 +116,5 @@ assert.equal(
   'scale=1280:720:flags=lanczos,setsar=1',
 );
 
-console.log('PASS all None, Auto, Crop percentage, CutMode & FilterGraph assertions');
+console.log('PASS all None, Auto, Crop percentage, 5.8in, CutMode & FilterGraph assertions');
 

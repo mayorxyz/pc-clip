@@ -161,6 +161,8 @@ interface StepCutsProps {
     sourceId: string,
     applyAllSameHint: boolean,
   ) => void;
+  onEnsureProxy?: (sourceId: string) => void;
+  onCancelProxy?: (sourceId: string) => void;
   onBack: () => void;
   onNext: () => void;
 }
@@ -445,10 +447,20 @@ function CutRowItem({
 interface InlineVideoPreviewProps {
   source: SourceVideo;
   onFocusInMainPreview: () => void;
+  onEnsureProxy?: (sourceId: string) => void;
+  onCancelProxy?: (sourceId: string) => void;
 }
 
-function InlineCardPreview({ source, onFocusInMainPreview }: InlineVideoPreviewProps) {
-  const playable = Boolean(source.objectUrl && source.browserPlayable !== false);
+function InlineCardPreview({
+  source,
+  onFocusInMainPreview,
+  onEnsureProxy,
+  onCancelProxy,
+}: InlineVideoPreviewProps) {
+  const playUrl =
+    source.proxyUrl ||
+    (source.objectUrl && source.browserPlayable !== false ? source.objectUrl : null);
+
   return (
     <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[#141414] p-3 text-white space-y-2">
       <div className="flex items-center justify-between gap-2 text-[11px] text-[#D8D3CA]">
@@ -461,27 +473,49 @@ function InlineCardPreview({ source, onFocusInMainPreview }: InlineVideoPreviewP
           Send to scrub player
         </button>
       </div>
-      {playable ? (
+      {playUrl ? (
         <video
-          src={source.objectUrl}
+          src={playUrl}
           controls
           playsInline
           className="aspect-video max-h-[210px] w-full rounded-xl bg-black object-contain"
         />
       ) : (
-        <div
-          className="flex aspect-video max-h-[180px] flex-col items-center justify-center rounded-xl text-center"
-          style={{
-            background: `radial-gradient(circle at 35% 35%, hsl(${source.previewHue ?? 24}, 38%, 22%), #141414 75%)`,
-          }}
-        >
+        <div className="flex aspect-video max-h-[180px] flex-col items-center justify-center rounded-xl bg-[#1C1C1C] px-4 text-center">
           <FileVideo className="h-6 w-6 text-[#F26B35]" aria-hidden="true" />
           <div className="font-mono-tabular mt-1.5 flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold">
-            <span>{source.width ?? 1920}×{source.height ?? 1080}</span>
+            <span>
+              {source.width ?? 1920}×{source.height ?? 1080}
+            </span>
             <span className="text-[#A8A39B]">·</span>
             <span>{source.duration ? formatDurationHuman(source.duration) : '--'}</span>
           </div>
-          <div className="mt-0.5 text-[11px] text-[#A8A39B]">Desktop frame proxy</div>
+          {source.proxyStatus === 'building' ? (
+            <div className="mt-2 flex items-center gap-2 text-[11px] text-[#E5E1DA]">
+              <span>Building preview proxy ({source.proxyProgress ?? 0}%)</span>
+              {onCancelProxy && (
+                <button
+                  type="button"
+                  onClick={() => onCancelProxy(source.id)}
+                  className="rounded-full bg-white/15 px-2.5 py-0.5 font-semibold text-white hover:bg-white/25"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          ) : onEnsureProxy && window.clipperDesktop ? (
+            <button
+              type="button"
+              onClick={() => onEnsureProxy(source.id)}
+              className="mt-2 rounded-full bg-[#F26B35] px-3 py-1 text-[11px] font-bold text-[#141414] hover:bg-[#E05A24]"
+            >
+              Build fast preview proxy
+            </button>
+          ) : (
+            <div className="mt-1 text-[11px] text-[#A8A39B]">
+              Format requires a desktop preview proxy
+            </div>
+          )}
         </div>
       )}
     </div>
@@ -618,6 +652,8 @@ export function StepCuts({
   onDuplicateCut,
   onRemoveCut,
   onAssignSourceFromPanel,
+  onEnsureProxy,
+  onCancelProxy,
   onBack,
   onNext,
 }: StepCutsProps) {
@@ -1330,6 +1366,8 @@ export function StepCuts({
             {previewOpen && (
               <InlineCardPreview
                 source={src}
+                onEnsureProxy={onEnsureProxy}
+                onCancelProxy={onCancelProxy}
                 onFocusInMainPreview={() => {
                   onFocusSource(src.id);
                   if (selectionMode === 'bulk') setBulkPreviewOpen(true);
@@ -1592,6 +1630,8 @@ export function StepCuts({
                 onSetStartHere={onSetStartHere}
                 onSetEndHere={onSetEndHere}
                 onAddCut={onAddManualCut}
+                onEnsureProxy={onEnsureProxy}
+                onCancelProxy={onCancelProxy}
                 large
               />
             </div>
@@ -1787,6 +1827,8 @@ export function StepCuts({
                 onSetStartHere={onSetStartHere}
                 onSetEndHere={onSetEndHere}
                 onAddCut={onAddManualCut}
+                onEnsureProxy={onEnsureProxy}
+                onCancelProxy={onCancelProxy}
                 large={false}
               />
             </div>
@@ -1883,6 +1925,8 @@ export function StepCuts({
                   onSetStartHere={onSetStartHere}
                   onSetEndHere={onSetEndHere}
                   onAddCut={onAddManualCut}
+                  onEnsureProxy={onEnsureProxy}
+                  onCancelProxy={onCancelProxy}
                   large={false}
                 />
               )}

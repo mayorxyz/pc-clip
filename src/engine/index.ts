@@ -1,30 +1,36 @@
-import { FileIndex } from './fileIndex';
-import { MockEngine } from './mock/MockEngine';
-import { MockFileIndex } from './mock/MockFileIndex';
+import { ElectronEngine } from './electron/ElectronEngine';
+import { ElectronFileIndex } from './electron/ElectronFileIndex';
 import { CutEngine } from './types';
 
 export * from './types';
 export * from './fitMode';
 export * from './filterGraph';
 export * from './fileIndex';
+export { ElectronEngine, ElectronFileIndex };
 
-let sharedEngine: CutEngine | null = null;
-let sharedFileIndex: FileIndex | null = null;
+let sharedEngine: ElectronEngine | null = null;
+let sharedFileIndex: ElectronFileIndex | null = null;
 
-export function getCutEngine(): CutEngine {
+export function getCutEngine(): ElectronEngine {
   if (!sharedEngine) {
-    sharedEngine = new MockEngine();
+    sharedEngine = new ElectronEngine();
   }
   return sharedEngine;
 }
 
 export function createCutEngineInstance(): CutEngine {
-  return new MockEngine();
+  const inst = new ElectronEngine();
+  if (sharedEngine) {
+    // Inherit default output directory configured at startup
+    const out = (sharedEngine as unknown as { defaultOutputDir?: string }).defaultOutputDir;
+    if (out) inst.setDefaultOutputDir(out);
+  }
+  return inst;
 }
 
-export function getFileIndex(): FileIndex {
+export function getFileIndex(): ElectronFileIndex {
   if (!sharedFileIndex) {
-    sharedFileIndex = new MockFileIndex();
+    sharedFileIndex = new ElectronFileIndex();
   }
   return sharedFileIndex;
 }

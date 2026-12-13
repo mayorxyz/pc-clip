@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   Check,
-  Database,
   FileVideo,
   FolderOpen,
   FolderSync,
@@ -30,7 +29,6 @@ interface SourceZoneProps {
   onAddFiles: () => Promise<void>;
   onAddFolder: () => Promise<void>;
   onRescanSavedVideos: () => Promise<void>;
-  onSimulateBulk: (count: number) => Promise<void>;
   onDropFiles: (files: File[]) => Promise<void>;
   onToggleSelectSource: (id: string) => void;
   onSelectAllFiltered: (ids: string[]) => void;
@@ -58,7 +56,6 @@ export function SourceZone({
   onAddFiles,
   onAddFolder,
   onRescanSavedVideos,
-  onSimulateBulk,
   onDropFiles,
   onToggleSelectSource,
   onSelectAllFiltered,
@@ -252,15 +249,6 @@ export function SourceZone({
             <FolderSync className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Rescan</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => onSimulateBulk(2400)}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F26B35]/25 bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent-soft-hover)]"
-          >
-            <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>+ 2,400 mock</span>
-          </button>
         </div>
       </div>
 
@@ -382,7 +370,7 @@ export function SourceZone({
             Drop video files or select a source folder
           </p>
           <p className="mt-1 text-xs text-[var(--text-secondary)]">
-            Supports multi-file drag-and-drop, nested desktop folders, or bulk 2,400-file indexing simulation.
+            Supports MP4, MOV, MKV, AVI, and WEBM via multi-file drag-and-drop or desktop folders.
           </p>
         </div>
       ) : filteredSources.length === 0 ? (

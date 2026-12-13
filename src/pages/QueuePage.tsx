@@ -3,6 +3,7 @@ import {
   ChevronDown,
   Clock,
   Download,
+  FileText,
   Film,
   FolderOpen,
   Play,
@@ -32,7 +33,9 @@ interface QueuePageProps {
   onClearAllHistory: () => Promise<void>;
   onPlayClip: (clip: SavedClipRecord) => void;
   onPlayJobResult: (job: QueueJob) => void;
-  onSaveClip: (clip: Pick<SavedClipRecord, 'blob' | 'fileName'>) => void;
+  onSaveClip: (clip: Pick<SavedClipRecord, 'blob' | 'fileName' | 'filePath'>) => void;
+  onRevealClip?: (filePath: string) => Promise<void> | void;
+  onOpenLog?: (logPath: string) => Promise<void> | void;
   onGoToCreate: () => void;
   onGoToLibrary: () => void;
 }
@@ -114,6 +117,8 @@ export function QueuePage({
   onPlayClip,
   onPlayJobResult,
   onSaveClip,
+  onRevealClip,
+  onOpenLog,
   onGoToCreate,
   onGoToLibrary,
 }: QueuePageProps) {
@@ -235,7 +240,7 @@ export function QueuePage({
       const remainingAdjusted = Math.max(0.2, remainingClips - currentProgressRatio);
       etaSeconds = Math.max(1, Math.round((avgMs * remainingAdjusted) / 1000));
     } else if (remainingClips > 0) {
-      // Initial optimistic estimate (~1.5s/clip in mock prototype, adjusted for exact vs fast)
+      // Initial estimate before first clip finishes
       const avgSec = currentJob.cutInput.mode === 'exact' ? 1.8 : 1.0;
       etaSeconds = Math.max(1, Math.round(remainingClips * avgSec));
     }
@@ -678,8 +683,8 @@ export function QueuePage({
                   No active jobs running
                 </h2>
                 <p className="mt-1.5 text-xs text-[#A8A39B]">
-                  Queued batches save continuously to IndexedDB. Start more cuts or retry any
-                  failed clips from history.
+                  Queued batches save continuously to local app storage. Start more cuts or retry
+                  any failed clips from history.
                 </p>
                 <button
                   type="button"
@@ -769,6 +774,11 @@ export function QueuePage({
                                   {job.cutInput.outputName}
                                 </h3>
                                 <StatusChip status={job.status} />
+                                {job.encoderUsed && (
+                                  <span className="font-mono-tabular rounded-full bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                                    {job.encoderUsed}
+                                  </span>
+                                )}
                               </div>
                               <p className="font-mono-tabular mt-0.5 text-[11px] text-[var(--text-secondary)]">
                                 {job.cutInput.layout === 'original'
@@ -841,7 +851,17 @@ export function QueuePage({
                     0,
                   );
 
-                  return (
+                    const resolvedEncoder = item.encoderUsed ?? item.result?.encoderUsed;
+                    const retriedOnCpu = item.retriedOnCpu ?? item.result?.retriedOnCpu;
+                    const canPlayDone = Boolean(
+                      (item.result?.outputPath && window.clipperDesktop) ||
+                        (item.result?.blob && item.result.blob.size > 0) ||
+                        (linkedClip &&
+                          !linkedClip.missing &&
+                          (linkedClip.filePath || (linkedClip.blob && linkedClip.blob.size > 0))),
+                    );
+
+                    return (
                     <article
                       key={item.id}
                       className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)]"
@@ -853,6 +873,16 @@ export function QueuePage({
                               {item.cutInput.outputName}
                             </h3>
                             <StatusChip status={item.status} />
+                            {resolvedEncoder && (
+                              <span className="font-mono-tabular rounded-full bg-[var(--bg-input)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                                {resolvedEncoder}
+                              </span>
+                            )}
+                            {retriedOnCpu && (
+                              <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
+                                Retried on CPU
+                              </span>
+                            )}
                           </div>
                           <p className="font-mono-tabular mt-1 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
                             <span>{item.sourceName}</span>
@@ -896,6 +926,7 @@ export function QueuePage({
                             <>
                               <button
                                 type="button"
+                                disabled={!canPlayDone}
                                 onClick={() => {
                                   if (item.result) {
                                     onPlayJobResult(item);
@@ -903,28 +934,40 @@ export function QueuePage({
                                     onPlayClip(linkedClip);
                                   }
                                 }}
-                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
+                                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
                               >
                                 <Play className="h-3.5 w-3.5" aria-hidden="true" />
                                 <span>Play</span>
                               </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (item.result) {
-                                    onSaveClip({
-                                      blob: item.result.blob,
-                                      fileName: item.result.fileName,
-                                    });
-                                  } else if (linkedClip) {
-                                    onSaveClip(linkedClip);
-                                  }
-                                }}
-                                className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                              >
-                                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                                <span>Save</span>
-                              </button>
+                              {item.result?.outputPath && window.clipperDesktop && onRevealClip ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onRevealClip(item.result!.outputPath)}
+                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                                >
+                                  <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Show in folder</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (item.result) {
+                                      onSaveClip({
+                                        blob: item.result.blob,
+                                        fileName: item.result.fileName,
+                                        filePath: item.result.outputPath,
+                                      });
+                                    } else if (linkedClip) {
+                                      onSaveClip(linkedClip);
+                                    }
+                                  }}
+                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                                >
+                                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Save</span>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 onClick={onGoToLibrary}
@@ -961,8 +1004,18 @@ export function QueuePage({
                       </div>
 
                       {item.status === 'failed' && item.error && (
-                        <div className="mt-3 rounded-2xl bg-[var(--status-err-bg)] px-4 py-2.5 text-xs font-medium text-[var(--status-err-deep)]">
-                          {item.error}
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-[var(--status-err-bg)] px-4 py-2.5 text-xs font-medium text-[var(--status-err-deep)]">
+                          <span className="min-w-0 flex-1 break-words">{item.error}</span>
+                          {item.logPath && onOpenLog && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenLog(item.logPath!)}
+                              className="inline-flex min-h-[30px] shrink-0 items-center gap-1 rounded-full border border-[var(--status-err-text)]/35 bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--status-err-deep)] hover:bg-[var(--bg-subtle)]"
+                            >
+                              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Open log</span>
+                            </button>
+                          )}
                         </div>
                       )}
 
