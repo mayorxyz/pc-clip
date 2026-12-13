@@ -42,17 +42,24 @@ function findFileRecursive(dir, targetName) {
 
 function extractZip(zipPath, destDir) {
   if (process.platform === 'win32') {
-    execFileSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${destDir.replace(/'/g, "''")}' -Force`,
-      ],
-      { stdio: 'inherit' },
-    );
-    return;
+    try {
+      execFileSync('tar.exe', ['-xf', zipPath, '-C', destDir], { stdio: 'inherit' });
+      return;
+    } catch {
+      const escZip = zipPath.replace(/'/g, "''");
+      const escDest = destDir.replace(/'/g, "''");
+      execFileSync(
+        'pwsh',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${escZip}', '${escDest}')`,
+        ],
+        { stdio: 'inherit' },
+      );
+      return;
+    }
   }
 
   try {
