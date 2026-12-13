@@ -12,7 +12,7 @@
     "build": "vite build",
     "build:electron-main": "esbuild electron/main.ts --bundle --platform=node --target=node22 --format=cjs --external:electron --outfile=dist-electron/main.cjs && esbuild electron/preload.ts --bundle --platform=node --target=node22 --format=cjs --external:electron --outfile=dist-electron/preload.cjs",
     "build:electron": "vite build && npm run build:electron-main",
-    "dist:win": "npm run build:electron && electron-builder --win --x64 --config electron-builder.yml",
+    "dist:win": "npm run build:electron && electron-builder --win --x64 --config electron-builder.yml --publish never",
     "preview": "vite preview",
     "clean": "rm -rf dist dist-electron release server.js",
     "lint": "tsc --noEmit",
