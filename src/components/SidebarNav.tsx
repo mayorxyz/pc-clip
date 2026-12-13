@@ -56,11 +56,11 @@ export function SidebarNav({
 
   return (
     <>
-      {/* Desktop Left Sidebar: sticky 100vh, non-scrolling, foldable rail */}
+      {/* Desktop Left Sidebar: sticky 100vh, non-scrolling, curved rail */}
       <aside
         aria-label="Primary sidebar"
-        className={`hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:flex-col lg:justify-between lg:overflow-hidden lg:border-r lg:border-[var(--border-hairline)] lg:bg-[var(--bg-card)] lg:py-5 lg:transition-[width,padding] lg:duration-200 lg:ease-out ${
-          collapsed ? 'lg:w-[78px] lg:px-3' : 'lg:w-[248px] lg:px-5'
+        className={`hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:flex-col lg:justify-between lg:overflow-hidden lg:rounded-r-3xl lg:border-y lg:border-r lg:border-[var(--border-hairline)] lg:bg-[var(--bg-card)] lg:py-5 lg:shadow-[var(--shadow-card)] lg:transition-[width,padding] lg:duration-200 lg:ease-out ${
+          collapsed ? 'lg:w-[80px] lg:px-3' : 'lg:w-[252px] lg:px-5'
         }`}
       >
         <div className="min-h-0 space-y-6">
@@ -74,11 +74,11 @@ export function SidebarNav({
               type="button"
               onClick={() => onNavigate('library')}
               title={collapsed ? 'clipper — Library' : undefined}
-              className={`flex min-w-0 items-center rounded-xl py-1 text-left transition-opacity duration-150 hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141414] ${
-                collapsed ? 'justify-center px-1' : 'gap-2.5 px-2'
+              className={`flex min-w-0 items-center rounded-2xl py-1 text-left transition-all duration-150 hover:bg-[#F6F4F0] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141414] ${
+                collapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2'
               }`}
             >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#141414] text-white shadow-xs">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[#141414] text-white shadow-xs">
                 <Film className="h-4 w-4" aria-hidden="true" />
               </span>
               {!collapsed && (
@@ -94,7 +94,7 @@ export function SidebarNav({
               aria-expanded={!collapsed}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
               title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] text-[#5C5954] transition-colors duration-150 hover:bg-[#EFECE6] hover:text-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141414]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] text-[#5C5954] transition-all duration-150 hover:bg-[#EFECE6] hover:text-[#141414] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141414]"
             >
               {collapsed ? (
                 <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
@@ -118,7 +118,7 @@ export function SidebarNav({
           </button>
 
           {/* Navigation Links */}
-          <nav aria-label="Main navigation" className="space-y-1">
+          <nav aria-label="Main navigation" className="space-y-1.5">
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activePage === item.id;
@@ -137,7 +137,7 @@ export function SidebarNav({
                     collapsed ? 'justify-center px-0' : 'justify-between gap-3 px-4 py-2'
                   } ${
                     isActive
-                      ? 'bg-[#EFECE6] font-semibold text-[#141414]'
+                      ? 'bg-[#EFECE6] font-semibold text-[#141414] shadow-2xs'
                       : 'font-medium text-[#5C5954] hover:bg-[#F6F4F0] hover:text-[#141414]'
                   }`}
                 >
@@ -183,8 +183,8 @@ export function SidebarNav({
 
         {/* Bottom Subtle Status Pill / Dot */}
         <div
-          className={`shrink-0 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] transition-all duration-200 ${
-            collapsed ? 'flex items-center justify-center p-2.5' : 'px-3.5 py-2.5'
+          className={`shrink-0 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] transition-all duration-200 ${
+            collapsed ? 'flex items-center justify-center p-2.5' : 'px-4 py-2'
           }`}
           title={collapsed ? 'Local desktop workspace' : undefined}
         >
@@ -202,15 +202,15 @@ export function SidebarNav({
         </div>
       </aside>
 
-      {/* Responsive Tablet / Mobile Header: sticky top, clean single-row bar */}
-      <header className="sticky top-0 z-30 shrink-0 border-b border-[var(--border-hairline)] bg-[var(--bg-card)]/95 backdrop-blur-sm lg:hidden">
-        <div className="flex min-w-0 items-center justify-between gap-2.5 px-3.5 py-2.5 sm:px-4">
+      {/* Responsive Tablet / Mobile Header: sticky top, curved bottom bar */}
+      <header className="sticky top-0 z-30 shrink-0 px-2.5 pt-2 lg:hidden">
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)]/95 px-2.5 py-2 shadow-[var(--shadow-card)] backdrop-blur-sm sm:px-3.5">
           <button
             type="button"
             onClick={() => onNavigate('library')}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap text-base font-bold text-[#141414]"
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full py-0.5 pr-1 text-base font-bold text-[#141414]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#141414] text-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#141414] text-white">
               <Film className="h-4 w-4" aria-hidden="true" />
             </span>
             <span className="font-display">clipper</span>
@@ -218,7 +218,7 @@ export function SidebarNav({
 
           <nav
             aria-label="Mobile navigation"
-            className={`flex min-w-0 items-center gap-1 overflow-x-auto ${HIDE_SCROLLBAR}`}
+            className={`flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full bg-[#F6F4F0] p-0.5 ${HIDE_SCROLLBAR}`}
           >
             {navItems.map((item) => {
               const isActive = activePage === item.id;
@@ -227,10 +227,10 @@ export function SidebarNav({
                   key={item.id}
                   type="button"
                   onClick={() => onNavigate(item.id)}
-                  className={`min-h-[34px] shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 ${
                     isActive
-                      ? 'bg-[#141414] text-white'
-                      : 'text-[#5C5954] hover:bg-[#EFECE6] hover:text-[#141414]'
+                      ? 'bg-[#141414] text-white shadow-2xs'
+                      : 'text-[#5C5954] hover:text-[#141414]'
                   }`}
                 >
                   {item.label}
@@ -243,7 +243,7 @@ export function SidebarNav({
           <button
             type="button"
             onClick={onNewClip}
-            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#141414] px-3.5 py-1 text-xs font-medium text-white transition-colors hover:bg-[#2A2A2A]"
+            className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#141414] px-3.5 py-1 text-xs font-medium text-white transition-all duration-150 hover:bg-[#2A2A2A] active:scale-95"
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
             <span>New clip</span>
