@@ -25,6 +25,8 @@ interface VideoCutsEntryTabsProps {
   compact?: boolean;
 }
 
+const HIDE_SCROLLBAR = '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+
 export function VideoCutsEntryTabs({
   videoName,
   videoDuration,
@@ -74,14 +76,21 @@ export function VideoCutsEntryTabs({
     setPasteRaw('');
   };
 
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && !disabled) {
+      e.preventDefault();
+      onSubmitTyped();
+    }
+  };
+
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 space-y-3">
       {/* Tab Switcher */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-2.5">
         <div
           role="tablist"
           aria-label={`Add timestamps to ${videoName}`}
-          className="inline-flex rounded-full border border-[var(--border-hairline)] bg-white p-0.5"
+          className="inline-flex shrink-0 rounded-full border border-[var(--border-hairline)] bg-white p-0.5"
         >
           <button
             type="button"
@@ -111,24 +120,35 @@ export function VideoCutsEntryTabs({
           </button>
         </div>
 
-        <span className="font-mono-tabular text-[11px] text-[#78746E] truncate">
+        <span
+          title={videoName}
+          className="font-mono-tabular min-w-0 truncate text-right text-[11px] text-[#78746E]"
+        >
           Target: {videoName}
         </span>
       </div>
 
       {/* TAB 1: TYPE */}
       {activeTab === 'type' && (
-        <div className="space-y-3">
-          <div className={`grid gap-2.5 ${compact ? 'grid-cols-1 sm:grid-cols-12 sm:items-end' : 'grid-cols-1 sm:grid-cols-2'}`}>
-            <div className={compact ? 'sm:col-span-3' : ''}>
-              <div className="flex items-center justify-between gap-1">
-                <label className="text-[11px] font-semibold text-[#5C5954]">Start</label>
+        <div className="min-w-0 space-y-3">
+          <div
+            className={`grid min-w-0 gap-2.5 ${
+              compact
+                ? 'grid-cols-1 sm:grid-cols-12 sm:items-end'
+                : 'grid-cols-1 sm:grid-cols-2'
+            }`}
+          >
+            <div className={`min-w-0 ${compact ? 'sm:col-span-3' : ''}`}>
+              <div className="flex min-w-0 items-center justify-between gap-1">
+                <label className="truncate text-[11px] font-semibold text-[#5C5954]">
+                  Start
+                </label>
                 {currentTime !== undefined && (
                   <button
                     type="button"
                     disabled={disabled}
                     onClick={() => onStartTextChange(formatTimecode(currentTime, true))}
-                    className="text-[11px] font-semibold text-[#C24515] hover:underline disabled:opacity-40"
+                    className="shrink-0 text-[11px] font-semibold text-[#C24515] hover:underline disabled:opacity-40"
                   >
                     Use playhead
                   </button>
@@ -139,21 +159,24 @@ export function VideoCutsEntryTabs({
                 value={startText}
                 disabled={disabled}
                 onChange={(e) => onStartTextChange(e.target.value)}
+                onKeyDown={handleInputKeyDown}
                 placeholder="0:04 or 4.5"
                 aria-label={`Start timestamp for ${videoName}`}
-                className="font-mono-tabular mt-1 min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs font-semibold text-[#141414] disabled:opacity-50"
+                className="font-mono-tabular mt-1 min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs font-semibold text-[#141414] focus:border-[#141414] focus-visible:outline-none disabled:opacity-50"
               />
             </div>
 
-            <div className={compact ? 'sm:col-span-3' : ''}>
-              <div className="flex items-center justify-between gap-1">
-                <label className="text-[11px] font-semibold text-[#5C5954]">End</label>
+            <div className={`min-w-0 ${compact ? 'sm:col-span-3' : ''}`}>
+              <div className="flex min-w-0 items-center justify-between gap-1">
+                <label className="truncate text-[11px] font-semibold text-[#5C5954]">
+                  End
+                </label>
                 {currentTime !== undefined && (
                   <button
                     type="button"
                     disabled={disabled}
                     onClick={() => onEndTextChange(formatTimecode(currentTime, true))}
-                    className="text-[11px] font-semibold text-[#C24515] hover:underline disabled:opacity-40"
+                    className="shrink-0 text-[11px] font-semibold text-[#C24515] hover:underline disabled:opacity-40"
                   >
                     Use playhead
                   </button>
@@ -164,14 +187,15 @@ export function VideoCutsEntryTabs({
                 value={endText}
                 disabled={disabled}
                 onChange={(e) => onEndTextChange(e.target.value)}
+                onKeyDown={handleInputKeyDown}
                 placeholder="0:34 or 34"
                 aria-label={`End timestamp for ${videoName}`}
-                className="font-mono-tabular mt-1 min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs font-semibold text-[#141414] disabled:opacity-50"
+                className="font-mono-tabular mt-1 min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs font-semibold text-[#141414] focus:border-[#141414] focus-visible:outline-none disabled:opacity-50"
               />
             </div>
 
-            <div className={compact ? 'sm:col-span-4' : 'sm:col-span-2'}>
-              <label className="block text-[11px] font-semibold text-[#5C5954]">
+            <div className={`min-w-0 ${compact ? 'sm:col-span-4' : 'sm:col-span-2'}`}>
+              <label className="block truncate text-[11px] font-semibold text-[#5C5954]">
                 Clip name <span className="font-normal text-[#78746E]">(optional)</span>
               </label>
               <input
@@ -179,22 +203,23 @@ export function VideoCutsEntryTabs({
                 value={nameText}
                 disabled={disabled}
                 onChange={(e) => onNameTextChange(e.target.value)}
+                onKeyDown={handleInputKeyDown}
                 placeholder="cold_open"
                 aria-label={`Clip name for ${videoName}`}
-                className="mt-1 min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs text-[#141414] placeholder-[#78746E] disabled:opacity-50"
+                className="mt-1 min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs text-[#141414] placeholder-[#78746E] focus:border-[#141414] focus-visible:outline-none disabled:opacity-50"
               />
             </div>
 
             {compact && (
-              <div className="sm:col-span-2 flex items-end">
+              <div className="flex items-end sm:col-span-2">
                 <button
                   type="button"
                   disabled={disabled}
                   onClick={onSubmitTyped}
-                  className="inline-flex min-h-[36px] w-full items-center justify-center gap-1 rounded-full bg-[#141414] px-3.5 text-xs font-semibold text-white hover:bg-[#2A2A2A] disabled:opacity-40"
+                  className="inline-flex min-h-[36px] w-full items-center justify-center gap-1 rounded-full bg-[#141414] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:opacity-40"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{primaryTypeLabel}</span>
+                  <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{primaryTypeLabel}</span>
                 </button>
               </div>
             )}
@@ -202,10 +227,10 @@ export function VideoCutsEntryTabs({
 
           {!compact && (
             <>
-              <div className="font-mono-tabular flex items-center justify-between text-[11px] text-[#5C5954]">
-                <span>Formats: HH:MM:SS, MM:SS, or seconds (.mmm)</span>
+              <div className="font-mono-tabular flex min-w-0 items-center justify-between gap-2 text-[11px] text-[#5C5954]">
+                <span className="truncate">Formats: HH:MM:SS, MM:SS, or seconds (.mmm)</span>
                 {typedRangeValid && parsedStart !== null && parsedEnd !== null && (
-                  <span className="font-bold text-[#141414]">
+                  <span className="shrink-0 font-bold text-[#141414]">
                     {formatDurationHuman(parsedEnd - parsedStart)}
                   </span>
                 )}
@@ -222,9 +247,9 @@ export function VideoCutsEntryTabs({
                   type="button"
                   disabled={disabled}
                   onClick={onSubmitTyped}
-                  className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#141414] px-4 py-2 text-xs font-bold text-white hover:bg-[#2A2A2A] disabled:opacity-40"
+                  className="inline-flex min-h-[40px] min-w-[120px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#141414] px-4 py-2 text-xs font-bold text-white transition-colors hover:bg-[#2A2A2A] disabled:opacity-40"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>{primaryTypeLabel}</span>
                 </button>
 
@@ -233,9 +258,9 @@ export function VideoCutsEntryTabs({
                     type="button"
                     disabled={disabled}
                     onClick={onSecondaryTyped}
-                    className="inline-flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#F26B35] px-4 py-2 text-xs font-bold text-[#141414] hover:bg-[#E05A24] disabled:opacity-40"
+                    className="inline-flex min-h-[40px] min-w-[120px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#F26B35] px-4 py-2 text-xs font-bold text-[#141414] transition-colors hover:bg-[#E05A24] disabled:opacity-40"
                   >
-                    <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>{secondaryTypeLabel}</span>
                   </button>
                 )}
@@ -253,7 +278,7 @@ export function VideoCutsEntryTabs({
 
       {/* TAB 2: PASTE */}
       {activeTab === 'paste' && (
-        <div className="space-y-2.5">
+        <div className="min-w-0 space-y-2.5">
           <textarea
             rows={compact ? 3 : 4}
             value={pasteRaw}
@@ -265,7 +290,7 @@ export function VideoCutsEntryTabs({
           />
 
           {parsed.items.length > 0 && (
-            <div className="space-y-2 rounded-2xl border border-[var(--border-hairline)] bg-white p-3">
+            <div className="min-w-0 space-y-2 overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-white p-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <span className="font-semibold text-[#141414]">
                   <span className="font-mono-tabular text-[#C24515]">
@@ -288,27 +313,34 @@ export function VideoCutsEntryTabs({
                 </button>
               </div>
 
-              <ul className="max-h-32 space-y-1 overflow-y-auto pr-1 text-[11px]">
+              <ul
+                className={`max-h-32 space-y-1 overflow-y-auto text-[11px] ${HIDE_SCROLLBAR}`}
+              >
                 {parsed.items.map((item) => (
                   <li
                     key={item.id}
-                    className={`flex items-start justify-between gap-2 rounded-xl px-2.5 py-1.5 ${
+                    className={`flex min-w-0 items-start justify-between gap-2 rounded-xl px-2.5 py-1.5 ${
                       item.error ? 'bg-[#FCECEC] text-[#B42318]' : 'bg-[#F6F4F0] text-[#141414]'
                     }`}
                   >
-                    <div className="flex min-w-0 items-start gap-1.5">
+                    <div className="flex min-w-0 flex-1 items-start gap-1.5">
                       {item.error ? (
                         <AlertCircle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                       ) : (
-                        <Check className="mt-0.5 h-3 w-3 shrink-0 text-[#136F3E]" aria-hidden="true" />
+                        <Check
+                          className="mt-0.5 h-3 w-3 shrink-0 text-[#136F3E]"
+                          aria-hidden="true"
+                        />
                       )}
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1 break-words">
                         <span className="font-semibold">{item.name}</span>
                         {item.error ? (
                           <span className="ml-1.5">— {item.error}</span>
                         ) : (
                           <span className="font-mono-tabular ml-1.5 text-[#5C5954]">
-                            {item.segments.map((s) => `${s.startText} → ${s.endText}`).join(', ')}
+                            {item.segments
+                              .map((s) => `${s.startText} → ${s.endText}`)
+                              .join(', ')}
                           </span>
                         )}
                       </div>
@@ -322,9 +354,9 @@ export function VideoCutsEntryTabs({
                   type="button"
                   disabled={disabled || validItems.length === 0}
                   onClick={() => handleConfirmPasteAdd('primary')}
-                  className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#141414] px-4 text-xs font-semibold text-white hover:bg-[#2A2A2A] disabled:opacity-40"
+                  className="inline-flex min-h-[36px] min-w-[120px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#141414] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:opacity-40"
                 >
-                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     {validItems.length <= 1 ? 'Add cuts' : `Add cuts (${validItems.length})`}
                   </span>
@@ -335,9 +367,9 @@ export function VideoCutsEntryTabs({
                     type="button"
                     disabled={disabled || validItems.length === 0}
                     onClick={() => handleConfirmPasteAdd('secondary')}
-                    className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#F26B35] px-4 text-xs font-bold text-[#141414] hover:bg-[#E05A24] disabled:opacity-40"
+                    className="inline-flex min-h-[36px] min-w-[120px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#F26B35] px-4 text-xs font-bold text-[#141414] transition-colors hover:bg-[#E05A24] disabled:opacity-40"
                   >
-                    <Zap className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Zap className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>{secondaryPasteLabel}</span>
                   </button>
                 )}

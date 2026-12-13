@@ -25,6 +25,7 @@ import { EditableCut } from '../../utils/cutsParser';
 import { SavedClipRecord } from '../../utils/storage';
 import { LayoutOptionCards } from '../LayoutOptionCards';
 import { RatioLivePreview } from '../RatioLivePreview';
+import Select from '../Select';
 import { EvaluatedCutItem } from './StepCuts';
 
 export type ApplyScope = 'all' | 'selected';
@@ -586,7 +587,7 @@ export function StepOutput({
                           </div>
 
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <select
+                            <Select
                               value={cut.layout}
                               onChange={(e) =>
                                 onUpdateCutOverride(cut.id, {
@@ -601,9 +602,9 @@ export function StepOutput({
                                   {r.id === 'original' ? 'Original' : r.id}
                                 </option>
                               ))}
-                            </select>
+                            </Select>
 
-                            <select
+                            <Select
                               value={cut.fitMode}
                               onChange={(e) =>
                                 onUpdateCutOverride(cut.id, {
@@ -620,10 +621,10 @@ export function StepOutput({
                               <option value="blur-pad">Blur-pad</option>
                               <option value="letterbox">Letterbox</option>
                               <option value="stretch">Stretch</option>
-                            </select>
+                            </Select>
 
                             {(fitResolved === 'none' || fitResolved === 'crop-fill') && (
-                              <select
+                              <Select
                                 value={cutCrop}
                                 onChange={(e) =>
                                   onUpdateCutOverride(cut.id, {
@@ -638,10 +639,10 @@ export function StepOutput({
                                     Crop: {g.label}
                                   </option>
                                 ))}
-                              </select>
+                              </Select>
                             )}
 
-                            <select
+                            <Select
                               value={cutRes}
                               onChange={(e) =>
                                 onUpdateCutOverride(cut.id, {
@@ -656,9 +657,9 @@ export function StepOutput({
                               <option value="720p">720p</option>
                               <option value="480p">480p</option>
                               <option value="custom">Custom</option>
-                            </select>
+                            </Select>
 
-                            <select
+                            <Select
                               value={cut.mode}
                               onChange={(e) =>
                                 onUpdateCutOverride(cut.id, {
@@ -673,7 +674,7 @@ export function StepOutput({
                               </option>
                               <option value="fast">Fast</option>
                               <option value="exact">Exact</option>
-                            </select>
+                            </Select>
                           </div>
                         </div>
                       );

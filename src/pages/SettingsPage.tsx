@@ -16,6 +16,7 @@ import { CutModeSetting, FitModeSetting } from '../engine';
 import { RATIOS, RatioId } from '../utils/configLoader';
 import { isFileSystemAccessSupported } from '../utils/fileSystem';
 import { SELECTION_MODE_THRESHOLDS } from '../utils/selectionMode';
+import Select from '../components/Select';
 import {
   AppSettings,
   DEFAULT_SETTINGS,
@@ -145,7 +146,7 @@ export function SettingsPage({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `clipwright-settings-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `clipper-settings-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setActionStatus('Exported settings JSON.');
@@ -426,7 +427,7 @@ export function SettingsPage({
               <label className="block text-xs font-semibold text-[#141414]">
                 Default aspect ratio
               </label>
-              <select
+              <Select
                 value={settings.defaultLayout}
                 onChange={(e) =>
                   updateAndFlash({ ...settings, defaultLayout: e.target.value as RatioId })
@@ -440,7 +441,7 @@ export function SettingsPage({
                       : `${r.id} · ${r.label} (${r.width}×${r.height})`}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
 
             <div>
@@ -465,7 +466,7 @@ export function SettingsPage({
 
             <div>
               <label className="block text-xs font-semibold text-[#141414]">Fit mode</label>
-              <select
+              <Select
                 value={settings.defaultFitMode}
                 onChange={(e) =>
                   updateAndFlash({
@@ -480,7 +481,7 @@ export function SettingsPage({
                 <option value="blur-pad">Blur-pad</option>
                 <option value="letterbox">Letterbox</option>
                 <option value="stretch">Stretch (distorts the picture)</option>
-              </select>
+              </Select>
             </div>
           </div>
 
@@ -584,7 +585,7 @@ export function SettingsPage({
                   <label className="block text-xs font-semibold text-[#141414]">
                     Encoder preset
                   </label>
-                  <select
+                  <Select
                     value={settings.encoderPreset}
                     onChange={(e) =>
                       updateAndFlash({
@@ -600,12 +601,12 @@ export function SettingsPage({
                     <option value="veryfast">veryfast</option>
                     <option value="fast">fast</option>
                     <option value="medium">medium</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-[#141414]">Frame rate</label>
-                  <select
+                  <Select
                     value={String(settings.fps)}
                     onChange={(e) => {
                       const val = e.target.value;
@@ -620,7 +621,7 @@ export function SettingsPage({
                     <option value="24">24 fps</option>
                     <option value="30">30 fps</option>
                     <option value="60">60 fps</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
@@ -666,7 +667,7 @@ export function SettingsPage({
                 <label className="block text-xs font-semibold text-[#141414]">
                   Audio bitrate (AAC)
                 </label>
-                <select
+                <Select
                   disabled={settings.audioMode === 'mute'}
                   value={settings.audioBitrate}
                   onChange={(e) =>
@@ -681,7 +682,7 @@ export function SettingsPage({
                   <option value="128k">128 kbps (Standard)</option>
                   <option value="192k">192 kbps</option>
                   <option value="320k">320 kbps</option>
-                </select>
+                </Select>
               </div>
             </div>
           )}
@@ -705,7 +706,7 @@ export function SettingsPage({
                   <label className="block text-xs font-semibold text-[#141414]">
                     Jobs at once
                   </label>
-                  <select
+                  <Select
                     value={settings.queueConcurrency}
                     onChange={(e) =>
                       updateAndFlash({
@@ -718,7 +719,7 @@ export function SettingsPage({
                     <option value={1}>1 (Safe)</option>
                     <option value={2}>2</option>
                     <option value={3}>3</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
@@ -744,7 +745,7 @@ export function SettingsPage({
                   <label className="block text-xs font-semibold text-[#141414]">
                     Auto-retry failed
                   </label>
-                  <select
+                  <Select
                     value={settings.autoRetryFailed}
                     onChange={(e) =>
                       updateAndFlash({
@@ -758,7 +759,7 @@ export function SettingsPage({
                     <option value={1}>1 retry</option>
                     <option value={2}>2 retries</option>
                     <option value={3}>3 retries</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
             </div>
@@ -778,7 +779,7 @@ export function SettingsPage({
                   <label className="block text-xs font-semibold text-[#141414]">
                     Default view
                   </label>
-                  <select
+                  <Select
                     value={settings.libraryDefaultView}
                     onChange={(e) =>
                       updateAndFlash({
@@ -792,14 +793,14 @@ export function SettingsPage({
                     <option value="list">List</option>
                     <option value="compact">Compact table</option>
                     <option value="large">Large preview</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-[#141414]">
                     Default sort
                   </label>
-                  <select
+                  <Select
                     value={settings.libraryDefaultSort}
                     onChange={(e) =>
                       updateAndFlash({
@@ -817,14 +818,14 @@ export function SettingsPage({
                     <option value="duration-asc">Shortest</option>
                     <option value="size-desc">Largest</option>
                     <option value="size-asc">Smallest</option>
-                  </select>
+                  </Select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-[#141414]">
                     Thumbnail size
                   </label>
-                  <select
+                  <Select
                     value={settings.thumbnailSize}
                     onChange={(e) =>
                       updateAndFlash({
@@ -837,7 +838,7 @@ export function SettingsPage({
                     <option value="sm">Small</option>
                     <option value="md">Medium</option>
                     <option value="lg">Large</option>
-                  </select>
+                  </Select>
                 </div>
               </div>
 

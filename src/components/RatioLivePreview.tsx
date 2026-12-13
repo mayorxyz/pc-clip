@@ -114,7 +114,7 @@ export function RatioLivePreview({
   );
 
   const finishedIsMock =
-    finishedClip?.blob.type === 'application/x-clipwright-mock' || finishedClip?.blob.size === 0;
+    finishedClip?.blob.type === 'application/x-clipper-mock' || finishedClip?.blob.size === 0;
   const finishedUrl = useMemo(() => {
     if (!finishedClip || finishedIsMock) return null;
     return URL.createObjectURL(finishedClip.blob);

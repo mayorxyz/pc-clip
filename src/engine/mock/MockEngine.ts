@@ -262,7 +262,7 @@ export class MockEngine implements CutEngine {
       durationSeconds: totalSegDuration,
       segments: job.segments,
     });
-    const blob = new Blob([payload], { type: 'application/x-clipwright-mock' });
+    const blob = new Blob([payload], { type: 'application/x-clipper-mock' });
 
     onProgress({
       progress: 100,

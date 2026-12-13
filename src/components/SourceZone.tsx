@@ -10,10 +10,11 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { DragEvent, UIEvent, useMemo, useRef, useState } from 'react';
+import { DragEvent, UIEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { SourceStatus } from '../engine';
 import { SourceVideo } from '../types/app';
 import { formatBytes, formatDurationHuman } from '../utils/time';
+import Select from './Select';
 
 export type SourceSortField = 'name' | 'duration' | 'size' | 'resolution' | 'status';
 
@@ -41,6 +42,9 @@ interface SourceZoneProps {
 const ROW_HEIGHT = 54;
 const VIEWPORT_HEIGHT = 360;
 const OVERSCAN = 6;
+const TABLE_GRID =
+  'grid-cols-[36px_52px_minmax(180px,1.5fr)_84px_88px_104px_96px_38px]';
+const HIDE_SCROLLBAR = '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
 export function SourceZone({
   sources,
@@ -69,6 +73,13 @@ export function SourceZone({
   const [isDragging, setIsDragging] = useState(false);
   const [scrollTop, setScrollTop] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setScrollTop(0);
+    if (containerRef.current) {
+      containerRef.current.scrollTop = 0;
+    }
+  }, [searchQuery, statusFilter, sortBy, sortDir]);
 
   const selectedSet = useMemo(() => new Set(selectedSourceIds), [selectedSourceIds]);
 
@@ -168,80 +179,87 @@ export function SourceZone({
       }}
       onDragLeave={() => setIsDragging(false)}
       onDrop={handleDrop}
-      className={`rounded-3xl border bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-4 transition-colors ${
-        isDragging ? 'border-[#F26B35] ring-2 ring-[#F26B35]/30' : 'border-[var(--border-hairline)]'
+      className={`min-w-0 space-y-4 overflow-hidden rounded-3xl border bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] transition-colors ${
+        isDragging
+          ? 'border-[#F26B35] ring-2 ring-[#F26B35]/30'
+          : 'border-[var(--border-hairline)]'
       }`}
     >
       {/* Header & Source Acquisition Actions */}
-      <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h2 className="font-display text-base font-bold text-[#141414]">
+      <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)]/70 pb-3.5 xl:flex-row xl:items-center xl:justify-between xl:gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-display text-base font-bold tracking-tight text-[#141414]">
               Source files ({sources.length.toLocaleString()})
             </h2>
             {probingProgress && probingProgress.done < probingProgress.total && (
-              <span className="font-mono-tabular text-xs font-semibold text-[#C24515]">
+              <span className="font-mono-tabular rounded-full bg-[#FFF1EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#C24515]">
                 Indexing {probingProgress.done.toLocaleString()} /{' '}
                 {probingProgress.total.toLocaleString()}…
               </span>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-[#5C5954]">
-            Saved library: <span className="font-mono-tabular font-medium text-[#141414]">{savedVideosFolder}</span>
-            <span className="mx-1.5" aria-hidden="true">·</span>
-            <span>
+          <p className="mt-1 truncate text-xs text-[#5C5954]">
+            Saved library:{' '}
+            <span className="font-mono-tabular font-medium text-[#141414]">
+              {savedVideosFolder}
+            </span>
+            <span className="mx-1.5 text-[#A8A39B]" aria-hidden="true">
+              ·
+            </span>
+            <span className="font-mono-tabular">
               {counts.ready} ready, {counts.used} used
               {counts.unreadable > 0 ? `, ${counts.unreadable} unreadable` : ''}
             </span>
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={onAddFiles}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#141414] px-4 py-1.5 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#2A2A2A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#141414] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#2A2A2A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
           >
-            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Add files</span>
           </button>
 
           <button
             type="button"
             onClick={onAddFolder}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 py-1.5 text-xs font-semibold text-[#141414] whitespace-nowrap hover:bg-[#EFECE6]"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] transition-colors hover:bg-[#EFECE6]"
           >
-            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+            <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Add folder</span>
           </button>
 
-          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1.5 text-xs font-medium text-[#141414] select-none">
+          <label className="inline-flex h-9 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-medium text-[#141414] transition-colors hover:bg-[#F6F4F0]">
             <input
               type="checkbox"
               checked={includeSubfolders}
               onChange={(e) => onToggleIncludeSubfolders(e.target.checked)}
-              className="h-3.5 w-3.5 accent-[#141414]"
+              className="h-3.5 w-3.5 rounded accent-[#141414]"
             />
-            <span>Include subfolders</span>
+            <span>Subfolders</span>
           </label>
 
           <button
             type="button"
             onClick={onRescanSavedVideos}
             title={`Rescan ${savedVideosFolder}`}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1.5 text-xs font-medium text-[#5C5954] whitespace-nowrap hover:text-[#141414]"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-medium text-[#5C5954] transition-colors hover:bg-[#F6F4F0] hover:text-[#141414]"
           >
-            <FolderSync className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Rescan Videos</span>
+            <FolderSync className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>Rescan</span>
           </button>
 
           <button
             type="button"
             onClick={() => onSimulateBulk(2400)}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#FFF1EB] px-3 py-1.5 text-xs font-semibold text-[#C24515] whitespace-nowrap hover:bg-[#FFE4D7]"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F26B35]/25 bg-[#FFF1EB] px-3 text-xs font-semibold text-[#C24515] transition-colors hover:bg-[#FFE4D7]"
           >
-            <Database className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>+ 2,400 mock files</span>
+            <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>+ 2,400 mock</span>
           </button>
         </div>
       </div>
@@ -252,37 +270,39 @@ export function SourceZone({
           <div
             className="h-full rounded-full bg-[#F26B35] transition-[width] duration-150"
             style={{
-              width: `${Math.max(4, Math.round((probingProgress.done / Math.max(1, probingProgress.total)) * 100))}%`,
+              width: `${Math.max(
+                4,
+                Math.round(
+                  (probingProgress.done / Math.max(1, probingProgress.total)) * 100,
+                ),
+              )}%`,
             }}
           />
         </div>
       )}
 
       {/* Search, Status Filter Tabs, Sort, Multi-select Bulk Bar */}
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-[220px] flex-1 sm:w-64">
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-1">
+          <div className="relative min-w-[180px] flex-1 sm:w-56 sm:flex-initial lg:max-w-[320px]">
             <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78746E]"
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#78746E]"
               aria-hidden="true"
             />
             <input
               type="search"
               value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                if (containerRef.current) containerRef.current.scrollTop = 0;
-              }}
-              placeholder="Filter sources by name…"
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Filter by name…"
               aria-label="Filter sources by name"
-              className="min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] pl-9 pr-3 text-xs text-[#141414] placeholder-[#78746E] focus:border-[#141414] focus:bg-white focus-visible:outline-none"
+              className="h-9 w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] pr-3 pl-8 text-xs text-[#141414] placeholder-[#78746E] transition-colors focus:border-[#141414] focus:bg-white focus-visible:outline-none"
             />
           </div>
 
           <div
             role="group"
             aria-label="Filter sources by status"
-            className="inline-flex items-center gap-0.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-0.5"
+            className={`inline-flex h-9 max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-0.5 ${HIDE_SCROLLBAR}`}
           >
             {(
               [
@@ -296,7 +316,7 @@ export function SourceZone({
                 key={tab.id}
                 type="button"
                 onClick={() => setStatusFilter(tab.id)}
-                className={`min-h-[30px] rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors ${
                   statusFilter === tab.id
                     ? 'bg-[#141414] text-white'
                     : 'text-[#5C5954] hover:text-[#141414]'
@@ -308,31 +328,31 @@ export function SourceZone({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
           {selectedSourceIds.length > 0 && (
-            <>
-              <span className="font-mono-tabular text-xs font-semibold text-[#141414]">
+            <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-2.5 py-1">
+              <span className="font-mono-tabular whitespace-nowrap text-xs font-semibold text-[#141414]">
                 {selectedSourceIds.length} selected
               </span>
               <button
                 type="button"
                 onClick={onClearSelection}
-                className="min-h-[32px] rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[#5C5954] hover:text-[#141414]"
+                className="h-6 whitespace-nowrap rounded-full px-2 text-[11px] font-medium text-[#5C5954] transition-colors hover:bg-white hover:text-[#141414]"
               >
                 Deselect
               </button>
               <button
                 type="button"
                 onClick={() => onRemoveSources(selectedSourceIds)}
-                className="inline-flex min-h-[32px] items-center gap-1 rounded-full bg-[#B42318] px-3 text-xs font-semibold text-white hover:bg-[#912018]"
+                className="inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full bg-[#B42318] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#912018]"
               >
-                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                <Trash2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                 <span>Remove</span>
               </button>
-            </>
+            </div>
           )}
 
-          <select
+          <Select
             value={`${sortBy}:${sortDir}`}
             onChange={(e) => {
               const [f, d] = e.target.value.split(':') as [SourceSortField, 'asc' | 'desc'];
@@ -340,7 +360,7 @@ export function SourceZone({
               setSortDir(d);
             }}
             aria-label="Sort sources"
-            className="min-h-[36px] rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold text-[#141414]"
+            className="h-9 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] transition-colors focus:border-[#141414] focus-visible:outline-none"
           >
             <option value="name:asc">Sort: Name A–Z</option>
             <option value="name:desc">Sort: Name Z–A</option>
@@ -350,7 +370,7 @@ export function SourceZone({
             <option value="size:asc">Sort: Smallest</option>
             <option value="resolution:desc">Sort: Highest res</option>
             <option value="status:asc">Sort: Status</option>
-          </select>
+          </Select>
         </div>
       </div>
 
@@ -371,189 +391,208 @@ export function SourceZone({
         </div>
       ) : (
         <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-white">
-          {/* Header Row */}
-          <div className="grid grid-cols-[36px_52px_minmax(180px,1.5fr)_84px_84px_100px_96px_38px] items-center gap-2 border-b border-[var(--border-hairline)] bg-[#F6F4F0] px-3 py-2 text-[11px] font-semibold text-[#5C5954]">
-            <div className="flex items-center justify-center">
-              <input
-                type="checkbox"
-                checked={allFilteredSelected}
-                onChange={() =>
-                  allFilteredSelected
-                    ? onClearSelection()
-                    : onSelectAllFiltered(filteredSources.map((s) => s.id))
-                }
-                aria-label="Select all filtered sources"
-                className="h-3.5 w-3.5 accent-[#141414]"
-              />
-            </div>
-            <div>Thumb</div>
-            <button
-              type="button"
-              onClick={() => handleSortClick('name')}
-              className="text-left hover:text-[#141414]"
-            >
-              Name {sortBy === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSortClick('duration')}
-              className="text-right hover:text-[#141414]"
-            >
-              Duration {sortBy === 'duration' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSortClick('size')}
-              className="text-right hover:text-[#141414]"
-            >
-              Size {sortBy === 'size' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSortClick('resolution')}
-              className="text-right hover:text-[#141414]"
-            >
-              Resolution {sortBy === 'resolution' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSortClick('status')}
-              className="text-left pl-2 hover:text-[#141414]"
-            >
-              Status
-            </button>
-            <div />
-          </div>
+          <div className={`overflow-x-auto ${HIDE_SCROLLBAR}`}>
+            <div className="min-w-[732px]">
+              {/* Header Row */}
+              <div
+                className={`grid ${TABLE_GRID} items-center gap-2 border-b border-[var(--border-hairline)] bg-[#F6F4F0] px-3 py-2 text-[11px] font-semibold text-[#5C5954]`}
+              >
+                <div className="flex items-center justify-center">
+                  <input
+                    type="checkbox"
+                    checked={allFilteredSelected}
+                    onChange={() =>
+                      allFilteredSelected
+                        ? onClearSelection()
+                        : onSelectAllFiltered(filteredSources.map((s) => s.id))
+                    }
+                    aria-label="Select all filtered sources"
+                    className="h-3.5 w-3.5 accent-[#141414]"
+                  />
+                </div>
+                <div>Thumb</div>
+                <button
+                  type="button"
+                  onClick={() => handleSortClick('name')}
+                  className="text-left transition-colors hover:text-[#141414]"
+                >
+                  Name {sortBy === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSortClick('duration')}
+                  className="text-right transition-colors hover:text-[#141414]"
+                >
+                  Duration {sortBy === 'duration' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSortClick('size')}
+                  className="text-right transition-colors hover:text-[#141414]"
+                >
+                  Size {sortBy === 'size' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSortClick('resolution')}
+                  className="text-right transition-colors hover:text-[#141414]"
+                >
+                  Resolution {sortBy === 'resolution' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleSortClick('status')}
+                  className="pl-2 text-left transition-colors hover:text-[#141414]"
+                >
+                  Status {sortBy === 'status' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
+                </button>
+                <span className="sr-only">Actions</span>
+              </div>
 
-          {/* Windowed Virtual Scroll Body */}
-          <div
-            ref={containerRef}
-            onScroll={handleScroll}
-            style={{ height: `${Math.min(VIEWPORT_HEIGHT, Math.max(ROW_HEIGHT * 2, totalHeight))}px` }}
-            className="overflow-y-auto overflow-x-auto"
-          >
-            <div style={{ height: `${totalHeight}px`, position: 'relative', minWidth: '720px' }}>
-              {visibleRows.map((source, localIdx) => {
-                const index = startIdx + localIdx;
-                const isSelected = selectedSet.has(source.id);
-                const isFocused = focusedSourceId === source.id;
-                const displayStatus = getDisplayStatus(source);
+              {/* Windowed Virtual Scroll Body */}
+              <div
+                ref={containerRef}
+                onScroll={handleScroll}
+                style={{
+                  height: `${Math.min(
+                    VIEWPORT_HEIGHT,
+                    Math.max(ROW_HEIGHT * 2, totalHeight),
+                  )}px`,
+                }}
+                className={`overflow-y-auto ${HIDE_SCROLLBAR}`}
+              >
+                <div style={{ height: `${totalHeight}px`, position: 'relative' }}>
+                  {visibleRows.map((source, localIdx) => {
+                    const index = startIdx + localIdx;
+                    const isSelected = selectedSet.has(source.id);
+                    const isFocused = focusedSourceId === source.id;
+                    const displayStatus = getDisplayStatus(source);
 
-                return (
-                  <div
-                    key={source.id}
-                    style={{
-                      position: 'absolute',
-                      top: `${index * ROW_HEIGHT}px`,
-                      left: 0,
-                      right: 0,
-                      height: `${ROW_HEIGHT}px`,
-                    }}
-                    className={`grid grid-cols-[36px_52px_minmax(180px,1.5fr)_84px_84px_100px_96px_38px] items-center gap-2 border-b border-[var(--border-hairline)]/60 px-3 text-xs transition-colors ${
-                      isFocused
-                        ? 'bg-[#FFF1EB]/60'
-                        : isSelected
-                          ? 'bg-[#F9F8F6]'
-                          : 'hover:bg-[#F9F8F6]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-center">
-                      <input
-                        type="checkbox"
-                        checked={isSelected}
-                        onChange={() => onToggleSelectSource(source.id)}
-                        aria-label={`Select ${source.name}`}
-                        className="h-3.5 w-3.5 accent-[#141414]"
-                      />
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onFocusSource(source.id)}
-                      className="h-8 w-12 overflow-hidden rounded-lg bg-[#141414] shrink-0"
-                    >
-                      {source.thumbnailUrl ? (
-                        <img
-                          src={source.thumbnailUrl}
-                          alt={source.name}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[#78746E]">
-                          <FileVideo className="h-3.5 w-3.5" aria-hidden="true" />
-                        </div>
-                      )}
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onFocusSource(source.id)}
-                      className="min-w-0 text-left"
-                      title={source.errorReason || source.relativePath}
-                    >
-                      <div className="truncate font-semibold text-[#141414]">{source.name}</div>
-                      <div className="truncate text-[11px] text-[#78746E]">
-                        {source.folderName}
-                        {source.codec ? ` · ${source.codec.toUpperCase()}` : ''}
-                      </div>
-                    </button>
-
-                    <div className="font-mono-tabular text-right text-[#141414]">
-                      {source.status === 'probing'
-                        ? '…'
-                        : source.duration
-                          ? formatDurationHuman(source.duration)
-                          : '--'}
-                    </div>
-
-                    <div className="font-mono-tabular text-right text-[#5C5954]">
-                      {formatBytes(source.sizeBytes)}
-                    </div>
-
-                    <div className="font-mono-tabular text-right text-[#5C5954]">
-                      {source.width && source.height ? `${source.width}×${source.height}` : '--'}
-                    </div>
-
-                    <div className="pl-2">
-                      {displayStatus === 'ready' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#136F3E]">
-                          <Check className="h-3 w-3" aria-hidden="true" />
-                          <span>Ready</span>
-                        </span>
-                      )}
-                      {displayStatus === 'used' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C24515]">
-                          <Plus className="h-3 w-3" aria-hidden="true" />
-                          <span>Used</span>
-                        </span>
-                      )}
-                      {displayStatus === 'unreadable' && (
-                        <span
-                          className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B42318]"
-                          title={source.errorReason}
-                        >
-                          <AlertCircle className="h-3 w-3" aria-hidden="true" />
-                          <span>Unreadable</span>
-                        </span>
-                      )}
-                      {displayStatus === 'probing' && (
-                        <span className="text-[11px] text-[#78746E]">Probing…</span>
-                      )}
-                    </div>
-
-                    <div className="flex justify-end">
-                      <button
-                        type="button"
-                        onClick={() => onRemoveSources([source.id])}
-                        aria-label={`Remove ${source.name}`}
-                        className="rounded-full p-1 text-[#78746E] hover:bg-[#FCECEC] hover:text-[#B42318]"
+                    return (
+                      <div
+                        key={source.id}
+                        onClick={() => {
+                          onFocusSource(source.id);
+                          onToggleSelectSource(source.id);
+                        }}
+                        style={{
+                          position: 'absolute',
+                          top: `${index * ROW_HEIGHT}px`,
+                          left: 0,
+                          right: 0,
+                          height: `${ROW_HEIGHT}px`,
+                        }}
+                        className={`grid ${TABLE_GRID} cursor-pointer items-center gap-2 border-b border-[var(--border-hairline)]/60 px-3 text-xs transition-colors ${
+                          isFocused
+                            ? 'bg-[#FFF1EB]/75'
+                            : isSelected
+                              ? 'bg-[#F9F8F6]'
+                              : 'hover:bg-[#F9F8F6]'
+                        }`}
                       >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
+                        <div
+                          className="flex items-center justify-center"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => onToggleSelectSource(source.id)}
+                            aria-label={`Select ${source.name}`}
+                            className="h-3.5 w-3.5 cursor-pointer accent-[#141414]"
+                          />
+                        </div>
+
+                        <div className="h-8 w-12 shrink-0 overflow-hidden rounded-lg bg-[#141414]">
+                          {source.thumbnailUrl ? (
+                            <img
+                              src={source.thumbnailUrl}
+                              alt={source.name}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-[#78746E]">
+                              <FileVideo className="h-3.5 w-3.5" aria-hidden="true" />
+                            </div>
+                          )}
+                        </div>
+
+                        <div
+                          className="min-w-0 text-left"
+                          title={source.errorReason || source.relativePath}
+                        >
+                          <div className="truncate font-semibold text-[#141414]">
+                            {source.name}
+                          </div>
+                          <div className="truncate text-[11px] text-[#78746E]">
+                            {source.folderName}
+                            {source.codec ? ` · ${source.codec.toUpperCase()}` : ''}
+                          </div>
+                        </div>
+
+                        <div className="font-mono-tabular whitespace-nowrap text-right text-[#141414]">
+                          {source.status === 'probing'
+                            ? '…'
+                            : source.duration
+                              ? formatDurationHuman(source.duration)
+                              : '--'}
+                        </div>
+
+                        <div className="font-mono-tabular whitespace-nowrap text-right text-[#5C5954]">
+                          {formatBytes(source.sizeBytes)}
+                        </div>
+
+                        <div className="font-mono-tabular whitespace-nowrap text-right text-[#5C5954]">
+                          {source.width && source.height
+                            ? `${source.width}×${source.height}`
+                            : '--'}
+                        </div>
+
+                        <div className="whitespace-nowrap pl-2">
+                          {displayStatus === 'ready' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#136F3E]">
+                              <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>Ready</span>
+                            </span>
+                          )}
+                          {displayStatus === 'used' && (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C24515]">
+                              <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>Used</span>
+                            </span>
+                          )}
+                          {displayStatus === 'unreadable' && (
+                            <span
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B42318]"
+                              title={source.errorReason}
+                            >
+                              <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              <span>Unreadable</span>
+                            </span>
+                          )}
+                          {displayStatus === 'probing' && (
+                            <span className="text-[11px] text-[#78746E]">Probing…</span>
+                          )}
+                        </div>
+
+                        <div
+                          className="flex justify-end"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onRemoveSources([source.id])}
+                            aria-label={`Remove ${source.name}`}
+                            className="rounded-full p-1 text-[#78746E] transition-colors hover:bg-[#FCECEC] hover:text-[#B42318]"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </div>
         </div>

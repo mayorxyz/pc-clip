@@ -100,9 +100,9 @@ export interface PersistedJobRecord {
   finishedAt?: number;
 }
 
-const SETTINGS_KEY = 'clipwright_settings_v3';
-const LAST_VIEW_KEY = 'clipwright_library_last_view';
-const DB_NAME = 'clipwright_storage_v3';
+const SETTINGS_KEY = 'clipper_settings_v3';
+const LAST_VIEW_KEY = 'clipper_library_last_view';
+const DB_NAME = 'clipper_storage_v3';
 const DB_VERSION = 1;
 const CLIPS_STORE = 'clips';
 const JOBS_STORE = 'jobs_history';

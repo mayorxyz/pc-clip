@@ -42,6 +42,25 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+
+  /* Themed native select dropdown menus */
+  select option {
+    background-color: var(--bg-card);
+    color: var(--text-primary);
+    font-weight: 500;
+    padding: 10px 14px;
+  }
+
+  select option:checked,
+  select option:hover,
+  select option:focus {
+    background-color: var(--bg-subtle);
+    color: var(--text-primary);
+  }
+
+  select option:disabled {
+    color: var(--text-muted);
+  }
 }
 
 /* Subtle warm scrollbars */

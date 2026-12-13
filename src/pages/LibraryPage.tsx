@@ -30,6 +30,7 @@ import {
 } from '../utils/storage';
 import { QueueJob } from '../types/app';
 import { formatBytes, formatDateShort, formatDurationHuman, formatShortTime } from '../utils/time';
+import Select from '../components/Select';
 
 interface LibraryPageProps {
   clips: SavedClipRecord[];
@@ -578,7 +579,7 @@ export function LibraryPage({
             {/* Sort Select */}
             <label className="flex items-center gap-2 text-xs text-[#5C5954]">
               <span className="hidden sm:inline">Sort:</span>
-              <select
+              <Select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as LibrarySortOption)}
                 aria-label="Sort clips"
@@ -592,7 +593,7 @@ export function LibraryPage({
                 <option value="duration-asc">Duration shortest</option>
                 <option value="size-desc">Size largest</option>
                 <option value="size-asc">Size smallest</option>
-              </select>
+              </Select>
             </label>
 
             {/* 4-View Switcher */}
@@ -640,7 +641,7 @@ export function LibraryPage({
             {/* Date */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-[#141414]">Date</label>
-              <select
+              <Select
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value as DateFilter)}
                 className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs text-[#141414]"
@@ -650,7 +651,7 @@ export function LibraryPage({
                 <option value="7d">Past 7 days</option>
                 <option value="30d">Past 30 days</option>
                 <option value="custom">Custom range</option>
-              </select>
+              </Select>
               {dateFilter === 'custom' && (
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
                   <input
@@ -674,7 +675,7 @@ export function LibraryPage({
             {/* Size */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-[#141414]">File size</label>
-              <select
+              <Select
                 value={sizeFilter}
                 onChange={(e) => setSizeFilter(e.target.value as SizeFilter)}
                 className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs text-[#141414]"
@@ -684,7 +685,7 @@ export function LibraryPage({
                 <option value="50to500">50–500 MB</option>
                 <option value="over500">Over 500 MB</option>
                 <option value="custom">Custom (MB)</option>
-              </select>
+              </Select>
               {sizeFilter === 'custom' && (
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
                   <input
@@ -710,7 +711,7 @@ export function LibraryPage({
             {/* Duration */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-[#141414]">Duration</label>
-              <select
+              <Select
                 value={durationFilter}
                 onChange={(e) => setDurationFilter(e.target.value as DurationFilter)}
                 className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs text-[#141414]"
@@ -720,13 +721,13 @@ export function LibraryPage({
                 <option value="30to60s">30–60s</option>
                 <option value="1to5m">1–5 min</option>
                 <option value="over5m">Over 5 min</option>
-              </select>
+              </Select>
             </div>
 
             {/* Aspect Ratio */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-[#141414]">Aspect ratio</label>
-              <select
+              <Select
                 value={ratioFilter}
                 onChange={(e) => setRatioFilter(e.target.value)}
                 className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs text-[#141414]"
@@ -737,7 +738,7 @@ export function LibraryPage({
                     {r.id === 'original' ? 'Original' : `${r.id} · ${r.label}`}
                   </option>
                 ))}
-              </select>
+              </Select>
             </div>
           </div>
         )}

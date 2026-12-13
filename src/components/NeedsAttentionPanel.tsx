@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { SourceVideo } from '../types/app';
 import { EditableCut } from '../utils/cutsParser';
 import { matchInputToSources } from '../utils/sourceMatcher';
+import Select from './Select';
 
 interface NeedsAttentionPanelProps {
   cuts: EditableCut[];
@@ -170,7 +171,7 @@ export function NeedsAttentionPanel({
             {sources.length > 0 && (
               <div className="flex items-center gap-2 pt-1">
                 <label className="text-xs text-[#5C5954] shrink-0">Or pick file:</label>
-                <select
+                <Select
                   defaultValue=""
                   onChange={(e) => {
                     if (e.target.value) {
@@ -188,7 +189,7 @@ export function NeedsAttentionPanel({
                       {s.relativePath} {s.width ? `(${s.width}×${s.height})` : ''}
                     </option>
                   ))}
-                </select>
+                </Select>
               </div>
             )}
           </div>

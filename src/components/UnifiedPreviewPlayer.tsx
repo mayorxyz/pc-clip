@@ -95,7 +95,7 @@ export function UnifiedPreviewPlayer({
   const simProgressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
-    <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-5">
+    <div className="@container rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-5">
       {/* Preview Viewport */}
       <div className="relative overflow-hidden rounded-2xl bg-[#141414]">
         {!source ? (
@@ -193,18 +193,18 @@ export function UnifiedPreviewPlayer({
 
       {/* Timecode + Scrubber */}
       <div>
-        <div className="mb-2 flex items-end justify-between gap-4">
+        <div className="mb-2 flex flex-col gap-1 @md:flex-row @md:items-end @md:justify-between @md:gap-4">
           <div>
             <div className="text-xs font-medium text-[#78746E]">Playhead</div>
-            <div className="font-mono-tabular text-2xl font-bold text-[#141414]">
+            <div className="font-mono-tabular text-xl font-bold text-[#141414] @md:text-2xl">
               {formatTimecode(currentTime, true)}
-              <span className="ml-2 text-sm font-normal text-[#78746E]">
+              <span className="ml-2 whitespace-nowrap text-xs font-normal text-[#78746E] @md:text-sm">
                 / {formatTimecode(duration, true)}
               </span>
             </div>
           </div>
           {source && (
-            <div className="text-right">
+            <div className="text-right @max-md:text-left">
               <div className="text-xs text-[#78746E] truncate max-w-[200px]">{source.name}</div>
               <div className="font-mono-tabular text-xs font-semibold text-[#5C5954]">
                 {source.width ?? '--'}×{source.height ?? '--'}
@@ -303,8 +303,8 @@ export function UnifiedPreviewPlayer({
 
       {/* Start / End / Add Cut */}
       <div className="border-t border-[var(--border-hairline)] pt-4">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-12 sm:items-end">
-          <div className="sm:col-span-4 rounded-2xl bg-[#F6F4F0] p-3">
+        <div className="grid grid-cols-1 gap-3 @md:grid-cols-12 @md:items-end">
+          <div className="@md:col-span-4 rounded-2xl bg-[#F6F4F0] p-3">
             <div className="flex items-center justify-between text-xs text-[#78746E]">
               <span>Start marker</span>
               <kbd className="font-mono-tabular text-[11px]">I</kbd>
@@ -327,7 +327,7 @@ export function UnifiedPreviewPlayer({
             </button>
           </div>
 
-          <div className="sm:col-span-4 rounded-2xl bg-[#F6F4F0] p-3">
+          <div className="@md:col-span-4 rounded-2xl bg-[#F6F4F0] p-3">
             <div className="flex items-center justify-between text-xs text-[#78746E]">
               <span>End marker</span>
               <kbd className="font-mono-tabular text-[11px]">O</kbd>
@@ -350,7 +350,7 @@ export function UnifiedPreviewPlayer({
             </button>
           </div>
 
-          <div className="sm:col-span-4 space-y-2">
+          <div className="@md:col-span-4 space-y-2">
             <input
               type="text"
               value={draftName}

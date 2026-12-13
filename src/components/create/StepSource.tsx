@@ -51,6 +51,8 @@ interface StepSourceProps {
   onNext: () => void;
 }
 
+const HIDE_SCROLLBAR = '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
+
 export function StepSource({
   sources,
   usedSourceIds,
@@ -150,7 +152,7 @@ export function StepSource({
     let cur = quickCurrentTime;
     let raf = 0;
     const step = (now: number) => {
-      const dt = (now - last) / 1000;
+      const dt = Math.min(0.25, (now - last) / 1000);
       last = now;
       cur += dt;
       if (cur >= quickDuration) cur = 0;
@@ -165,11 +167,11 @@ export function StepSource({
   const seekQuick = (t: number) => {
     const clamped = Math.max(0, quickDuration > 0 ? Math.min(quickDuration, t) : t);
     setQuickCurrentTime(clamped);
-    if (quickVideoRef.current) {
+    if (quickVideoRef.current && hasPlayableVideo) {
       try {
         quickVideoRef.current.currentTime = clamped;
       } catch {
-        // ignore
+        // ignore seek errors before metadata is ready
       }
     }
   };
@@ -227,7 +229,7 @@ export function StepSource({
   const hue = activeQuickSource?.previewHue ?? 24;
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-5 overflow-x-clip">
       {/* Main Virtualized Source Index */}
       <SourceZone
         sources={sources}
@@ -250,15 +252,18 @@ export function StepSource({
         onRemoveSources={onRemoveSources}
       />
 
-      {/* Quick Cut Panel (1 to 3 videos selected) OR Multi-video Note (>3 selected) */}
+      {/* Quick Cut Panel (1 to 3 videos selected) */}
       {showQuickCut && activeQuickSource && (
-        <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-5">
+        <section
+          aria-label="Quick cut"
+          className="min-w-0 space-y-5 overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] sm:p-6"
+        >
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-baseline gap-2">
                 <h2 className="font-display text-base font-bold text-[#141414]">Quick cut</h2>
                 <span className="text-xs font-medium text-[#78746E]">
-                  · Cut straight from Step 1 or stage into Step 2
+                  Cut straight from Step 1 or stage into Step 2
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-[#5C5954]">
@@ -268,7 +273,7 @@ export function StepSource({
 
             {selectedSources.length > 1 && (
               <div
-                className="flex flex-wrap items-center gap-1.5"
+                className={`flex max-w-full items-center gap-1.5 overflow-x-auto pb-0.5 ${HIDE_SCROLLBAR}`}
                 role="tablist"
                 aria-label="Selected videos for quick cut"
               >
@@ -281,13 +286,13 @@ export function StepSource({
                       role="tab"
                       aria-selected={isActive}
                       onClick={() => onFocusSource(src.id)}
-                      className={`min-h-[34px] max-w-[190px] truncate rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                      className={`inline-flex min-h-[34px] max-w-[190px] shrink-0 items-center truncate rounded-full px-3.5 text-xs font-semibold transition-colors ${
                         isActive
                           ? 'bg-[#141414] text-white'
                           : 'border border-[var(--border-hairline)] bg-[#F6F4F0] text-[#5C5954] hover:text-[#141414]'
                       }`}
                     >
-                      {src.name}
+                      <span className="truncate">{src.name}</span>
                     </button>
                   );
                 })}
@@ -295,14 +300,16 @@ export function StepSource({
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          <div className="grid min-w-0 grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
             {/* Large Quick Preview */}
-            <div className="lg:col-span-7 space-y-3">
+            <div className="min-w-0 space-y-3 lg:col-span-7">
               <div className="relative overflow-hidden rounded-2xl bg-[#141414]">
                 {activeQuickSource.status === 'unreadable' ? (
                   <div className="flex min-h-[260px] flex-col items-center justify-center p-6 text-center text-white">
                     <FileVideo className="h-9 w-9 text-[#F04438]" aria-hidden="true" />
-                    <p className="mt-2.5 text-sm font-semibold">{activeQuickSource.name} is unreadable</p>
+                    <p className="mt-2.5 text-sm font-semibold">
+                      {activeQuickSource.name} is unreadable
+                    </p>
                     <p className="mt-1 text-xs text-[#A8A39B]">
                       {activeQuickSource.errorReason ?? 'Container header could not be parsed.'}
                     </p>
@@ -334,27 +341,29 @@ export function StepSource({
                         toggleQuickPlay();
                       }
                     }}
-                    className="flex min-h-[280px] cursor-pointer flex-col justify-between p-5 text-white"
+                    className="flex min-h-[280px] cursor-pointer flex-col justify-between p-5 text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
                     style={{
                       background: `radial-gradient(circle at ${25 + ((quickCurrentTime * 8) % 55)}% 35%, hsl(${hue}, 38%, 22%), #141414 72%)`,
                     }}
                   >
-                    <div className="flex items-center justify-between text-xs text-[#E5E1DA]">
-                      <span className="truncate font-semibold">{activeQuickSource.relativePath}</span>
-                      <span className="font-mono-tabular text-[#A8A39B]">
+                    <div className="flex min-w-0 items-center justify-between gap-3 text-xs text-[#E5E1DA]">
+                      <span className="min-w-0 truncate font-semibold">
+                        {activeQuickSource.relativePath}
+                      </span>
+                      <span className="font-mono-tabular shrink-0 text-[#A8A39B]">
                         {activeQuickSource.width ?? 1920}×{activeQuickSource.height ?? 1080} ·{' '}
                         {activeQuickSource.codec?.toUpperCase() ?? 'H264'}
                       </span>
                     </div>
-                    <div className="my-auto text-center">
-                      <div className="font-mono-tabular text-3xl font-bold">
+                    <div className="my-auto py-4 text-center">
+                      <div className="font-mono-tabular text-3xl font-bold tracking-tight">
                         {formatTimecode(quickCurrentTime, true)}
                       </div>
                       <div className="mt-1 text-xs text-[#A8A39B]">
                         Click or press Play to scrub preview
                       </div>
                     </div>
-                    <div className="font-mono-tabular flex justify-between text-[11px] text-[#A8A39B]">
+                    <div className="font-mono-tabular flex items-center justify-between gap-2 text-[11px] text-[#A8A39B]">
                       <span>Start {quickStartText || '00:00:00'}</span>
                       <span>End {quickEndText || '--'}</span>
                     </div>
@@ -367,7 +376,7 @@ export function StepSource({
                   type="button"
                   disabled={activeQuickSource.status === 'unreadable'}
                   onClick={toggleQuickPlay}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#141414] px-4 text-xs font-semibold text-white hover:bg-[#2A2A2A] disabled:opacity-40"
+                  className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 rounded-full bg-[#141414] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   {quickPlaying ? (
                     <>
@@ -391,17 +400,17 @@ export function StepSource({
                   disabled={quickDuration <= 0}
                   onChange={(e) => seekQuick(parseFloat(e.target.value))}
                   aria-label="Quick cut timeline scrubber"
-                  className="h-5 flex-1 cursor-pointer accent-[#F26B35]"
+                  className="h-5 min-w-0 flex-1 cursor-pointer accent-[#F26B35] disabled:cursor-not-allowed disabled:opacity-40"
                 />
 
-                <span className="font-mono-tabular text-xs font-semibold text-[#5C5954] shrink-0">
+                <span className="font-mono-tabular shrink-0 text-xs font-semibold text-[#5C5954]">
                   {formatTimecode(quickCurrentTime, false)} / {formatTimecode(quickDuration, false)}
                 </span>
               </div>
             </div>
 
             {/* Quick Cut Type/Paste Tabs & Actions */}
-            <div className="lg:col-span-5 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-5">
+            <div className="min-w-0 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-4 sm:p-5 lg:col-span-5">
               <VideoCutsEntryTabs
                 videoName={activeQuickSource.name}
                 videoDuration={quickDuration > 0 ? quickDuration : activeQuickSource.duration}
@@ -433,12 +442,13 @@ export function StepSource({
 
           {/* Added Quick Cuts Under Panel */}
           {(quickEntries.length > 0 || existingCutsForSelected.length > 0) && (
-            <div className="border-t border-[var(--border-hairline)] pt-4 space-y-2">
-              <div className="flex items-center justify-between text-xs font-semibold text-[#141414]">
-                <span>
-                  Added quick cuts ({quickEntries.length > 0 ? quickEntries.length : existingCutsForSelected.length})
+            <div className="space-y-2.5 border-t border-[var(--border-hairline)] pt-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-[#141414]">
+                  Added quick cuts (
+                  {quickEntries.length > 0 ? quickEntries.length : existingCutsForSelected.length})
                 </span>
-                <span className="text-[11px] font-normal text-[#78746E]">
+                <span className="text-[11px] text-[#78746E]">
                   Staged cuts continue into Step 2 &amp; Step 3
                 </span>
               </div>
@@ -446,7 +456,7 @@ export function StepSource({
                 {quickEntries.map((entry) => (
                   <div
                     key={entry.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 py-2.5 text-xs"
+                    className="flex min-w-0 items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 py-2.5 text-xs"
                   >
                     <div className="min-w-0">
                       <div className="truncate font-semibold text-[#141414]">
@@ -483,15 +493,15 @@ export function StepSource({
                   existingCutsForSelected.slice(0, 6).map((c) => (
                     <div
                       key={c.id}
-                      className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 py-2.5 text-xs"
+                      className="flex min-w-0 items-center justify-between gap-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 py-2.5 text-xs"
                     >
                       <div className="min-w-0">
                         <div className="truncate font-semibold text-[#141414]">{c.name}</div>
-                        <div className="font-mono-tabular text-[11px] text-[#5C5954]">
+                        <div className="font-mono-tabular truncate text-[11px] text-[#5C5954]">
                           {c.segments[0]?.startText} → {c.segments[0]?.endText}
                         </div>
                       </div>
-                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#141414]">
+                      <span className="shrink-0 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#141414]">
                         In cuts
                       </span>
                     </div>
@@ -499,14 +509,14 @@ export function StepSource({
               </div>
             </div>
           )}
-        </div>
+        </section>
       )}
 
       {/* Note when >3 videos selected */}
       {selectedSources.length > 3 && (
-        <div className="flex items-start gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-5 py-4 text-xs text-[#5C5954] shadow-[var(--shadow-card)]">
+        <div className="flex items-start gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-5 py-4 text-xs leading-relaxed text-[#5C5954] shadow-[var(--shadow-card)]">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-[#C24515]" aria-hidden="true" />
-          <div>
+          <div className="min-w-0">
             <span className="font-semibold text-[#141414]">
               {selectedSources.length.toLocaleString()} videos selected for batch workflow.
             </span>{' '}
@@ -518,8 +528,8 @@ export function StepSource({
       )}
 
       {/* Step Footer Navigation */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-6 py-4 shadow-[var(--shadow-card)]">
-        <div className="text-xs text-[#5C5954]">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-5 py-4 shadow-[var(--shadow-card)] sm:px-6">
+        <div className="min-w-0 text-xs text-[#5C5954]">
           {selectedSources.length === 0
             ? 'Select at least 1 video above to unlock Step 2.'
             : `${selectedSources.length.toLocaleString()} ${selectedSources.length === 1 ? 'video' : 'videos'} selected and ready for cutting.`}
@@ -529,7 +539,7 @@ export function StepSource({
           type="button"
           disabled={selectedSources.length === 0}
           onClick={onNext}
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#141414] px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+          className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-full bg-[#141414] px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
         >
           <span>Next: Cuts</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />

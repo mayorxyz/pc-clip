@@ -486,12 +486,12 @@ export function QueuePage({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           {/* Left Column (5 cols): Overall Batch Dark Card + Current Job Timeline */}
           <div className="lg:col-span-5 space-y-5">
             {currentJob && batchSummary ? (
               <>
-                <div className="rounded-3xl bg-[#141414] p-6 text-white shadow-[0_8px_24px_rgba(20,20,20,0.08)]">
+              <div className="rounded-3xl bg-[#141414] p-6 text-white shadow-[0_8px_24px_rgba(20,20,20,0.08)]">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-mono-tabular text-xs font-semibold text-[#F26B35]">
@@ -664,7 +664,7 @@ export function QueuePage({
                 </div>
               </>
             ) : (
-              <div className="rounded-3xl bg-[#141414] p-6 text-white shadow-[0_8px_24px_rgba(20,20,20,0.08)]">
+              <div className="lg:sticky lg:top-6 rounded-3xl bg-[#141414] p-6 text-white shadow-[0_8px_24px_rgba(20,20,20,0.08)]">
                 <div className="text-xs text-[#A8A39B]">Worker idle</div>
                 <h2 className="font-display mt-1 text-xl font-bold text-white">
                   No active jobs running

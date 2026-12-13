@@ -669,7 +669,7 @@ export default function App() {
     const nextClips: SavedClipRecord[] = [];
     for (const clip of clips) {
       let thumb: string | undefined;
-      if (clip.blob.type === 'application/x-clipwright-mock') {
+      if (clip.blob.type === 'application/x-clipper-mock') {
         thumb = buildSimulatedClipThumbnail(clip.fileName, clip.layout, clip.width, clip.height);
       } else {
         thumb = await generateVideoThumbnail(clip.blob);

@@ -1,4 +1,4 @@
-# Clipwright
+# clipper
 
 Front-end prototype of a desktop batch video clipper built with Vite, React, and TypeScript. Designed around direct disk workflows, 2,000+ file libraries, multi-video cut lists, grouped-by-source batch execution, and zero FFmpeg.wasm overhead.
 

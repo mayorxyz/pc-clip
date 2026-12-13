@@ -26,6 +26,7 @@ import {
 import { SelectionMode } from '../../utils/selectionMode';
 import { formatDurationHuman, formatTimecode, parseTimestamp } from '../../utils/time';
 import { NeedsAttentionPanel } from '../NeedsAttentionPanel';
+import Select from '../Select';
 import { UnifiedPreviewPlayer } from '../UnifiedPreviewPlayer';
 import { VideoCutsEntryTabs } from './VideoCutsEntryTabs';
 
@@ -172,7 +173,7 @@ function CutRowItem({
   return (
     <div
       onClick={() => onClickCutRow(cut)}
-      className={`cursor-pointer rounded-2xl border p-3 transition-colors ${
+      className={`cursor-pointer overflow-x-hidden rounded-2xl border p-3 transition-colors ${
         hasErrors
           ? 'border-[#B42318]/45 bg-[#FCECEC]/45'
           : isFocused
@@ -191,7 +192,7 @@ function CutRowItem({
           aria-label={`Select cut ${cut.name}`}
           className="h-3.5 w-3.5 shrink-0 accent-[#141414]"
         />
-        <span className="font-mono-tabular text-[11px] font-semibold text-[#78746E]">
+        <span className="shrink-0 font-mono-tabular text-[11px] font-semibold text-[#78746E]">
           {String(indexInGroup + 1).padStart(2, '0')}
         </span>
         <input
@@ -200,11 +201,11 @@ function CutRowItem({
           onChange={(e) => onUpdateCut(cut.id, { name: e.target.value })}
           onFocus={() => onClickCutRow(cut)}
           aria-label={`Cut ${indexInGroup + 1} name`}
-          className="min-h-[32px] min-w-[120px] flex-1 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-semibold text-[#141414]"
+          className="min-h-[32px] min-w-0 flex-1 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-semibold text-[#141414]"
         />
 
         {allowSourceReassign && (
-          <select
+          <Select
             value={cut.sourceVideoId}
             onChange={(e) =>
               onUpdateCut(cut.id, {
@@ -214,7 +215,7 @@ function CutRowItem({
               })
             }
             aria-label={`Source file for ${cut.name}`}
-            className="min-h-[32px] max-w-[190px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
+            className="min-h-[32px] w-full max-w-[190px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
           >
             {!cut.sourceVideoId && (
               <option value="">
@@ -229,10 +230,10 @@ function CutRowItem({
                 {s.name}
               </option>
             ))}
-          </select>
+          </Select>
         )}
 
-        <span className="font-mono-tabular text-xs font-bold text-[#141414] shrink-0">
+        <span className="shrink-0 font-mono-tabular text-xs font-bold text-[#141414]">
           {validation.totalDuration > 0 ? formatDurationHuman(validation.totalDuration) : '--'}
         </span>
 
@@ -240,7 +241,7 @@ function CutRowItem({
           type="button"
           onClick={() => onDuplicateCut(cut)}
           aria-label={`Duplicate ${cut.name}`}
-          className="inline-flex min-h-[30px] min-w-[30px] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]"
+          className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]"
         >
           <Copy className="h-3 w-3" aria-hidden="true" />
         </button>
@@ -248,7 +249,7 @@ function CutRowItem({
           type="button"
           onClick={() => onRemoveCut(cut.id)}
           aria-label={`Remove ${cut.name}`}
-          className="inline-flex min-h-[30px] min-w-[30px] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#B42318]"
+          className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#B42318]"
         >
           <Trash2 className="h-3 w-3" aria-hidden="true" />
         </button>
@@ -256,64 +257,64 @@ function CutRowItem({
 
       {/* Segments (start -> end) */}
       <div
-        className="mt-2 flex flex-wrap items-end justify-between gap-2"
+        className="mt-3 flex flex-col gap-2"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="space-y-1.5">
-          {cut.segments.map((seg, segIdx) => (
-            <div key={seg.id} className="flex flex-wrap items-center gap-1.5">
-              {cut.segments.length > 1 && (
-                <span className="font-mono-tabular text-[11px] text-[#78746E]">
-                  #{segIdx + 1}
-                </span>
-              )}
-              <input
-                type="text"
-                value={seg.startText}
-                onFocus={() => onClickCutRow(cut)}
-                onChange={(e) =>
-                  onUpdateSegment(cut.id, seg.id, 'startText', e.target.value)
-                }
-                aria-label={`Start time for ${cut.name}`}
-                className="font-mono-tabular min-h-[30px] w-[104px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
-              />
-              <span className="text-xs text-[#78746E]">→</span>
-              <input
-                type="text"
-                value={seg.endText}
-                onFocus={() => onClickCutRow(cut)}
-                onChange={(e) =>
-                  onUpdateSegment(cut.id, seg.id, 'endText', e.target.value)
-                }
-                aria-label={`End time for ${cut.name}`}
-                className="font-mono-tabular min-h-[30px] w-[104px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
-              />
-              {cut.segments.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => onRemoveSegmentFromCut(cut.id, seg.id)}
-                  aria-label="Remove segment"
-                  className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#B42318]"
-                >
-                  <X className="h-3 w-3" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          ))}
-          <button
-            type="button"
-            onClick={() => onAddSegmentToCut(cut.id)}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C24515] hover:underline"
-          >
-            <Plus className="h-3 w-3" aria-hidden="true" />
-            <span>Add segment</span>
-          </button>
-        </div>
-
-        {cut.matchReason && cut.matchStatus === 'matched' && (
-          <span className="text-[11px] font-medium text-[#136F3E]">{cut.matchReason}</span>
-        )}
+        {cut.segments.map((seg, segIdx) => (
+          <div key={seg.id} className="flex flex-wrap items-center gap-2">
+            {cut.segments.length > 1 && (
+              <span className="shrink-0 font-mono-tabular text-[11px] text-[#78746E]">
+                #{segIdx + 1}
+              </span>
+            )}
+            <input
+              type="text"
+              value={seg.startText}
+              onFocus={() => onClickCutRow(cut)}
+              onChange={(e) =>
+                onUpdateSegment(cut.id, seg.id, 'startText', e.target.value)
+              }
+              aria-label={`Start time for ${cut.name}`}
+              className="font-mono-tabular min-h-[30px] w-[104px] shrink-0 rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
+            />
+            <span className="shrink-0 text-xs text-[#78746E]">→</span>
+            <input
+              type="text"
+              value={seg.endText}
+              onFocus={() => onClickCutRow(cut)}
+              onChange={(e) =>
+                onUpdateSegment(cut.id, seg.id, 'endText', e.target.value)
+              }
+              aria-label={`End time for ${cut.name}`}
+              className="font-mono-tabular min-h-[30px] w-[104px] shrink-0 rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
+            />
+            {cut.segments.length > 1 && (
+              <button
+                type="button"
+                onClick={() => onRemoveSegmentFromCut(cut.id, seg.id)}
+                aria-label="Remove segment"
+                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#B42318]"
+              >
+                <X className="h-3 w-3" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={() => onAddSegmentToCut(cut.id)}
+          className="inline-flex w-fit items-center gap-1 text-[11px] font-semibold text-[#C24515] hover:underline"
+        >
+          <Plus className="h-3 w-3" aria-hidden="true" />
+          <span>Add segment</span>
+        </button>
       </div>
+
+      {cut.matchReason && cut.matchStatus === 'matched' && (
+        <div className="mt-2 flex justify-end">
+          <span className="text-[11px] font-medium text-[#136F3E]">{cut.matchReason}</span>
+        </div>
+      )}
 
       {hasErrors && (
         <ul className="mt-2 space-y-1 border-t border-[#B42318]/20 pt-2">
@@ -323,7 +324,7 @@ function CutRowItem({
               className="flex items-start gap-1.5 text-xs font-medium text-[#B42318]"
             >
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>{errMsg}</span>
+              <span className="break-words">{errMsg}</span>
             </li>
           ))}
         </ul>
@@ -340,13 +341,13 @@ interface InlineVideoPreviewProps {
 function InlineCardPreview({ source, onFocusInMainPreview }: InlineVideoPreviewProps) {
   const playable = Boolean(source.objectUrl && source.browserPlayable !== false);
   return (
-    <div className="rounded-2xl border border-[var(--border-hairline)] bg-[#141414] p-3 text-white space-y-2">
+    <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[#141414] p-3 text-white space-y-2">
       <div className="flex items-center justify-between gap-2 text-[11px] text-[#D8D3CA]">
-        <span className="truncate font-semibold">{source.name}</span>
+        <span className="min-w-0 flex-1 truncate font-semibold">{source.name}</span>
         <button
           type="button"
           onClick={onFocusInMainPreview}
-          className="rounded-full bg-white/15 px-2.5 py-0.5 font-semibold text-white hover:bg-white/25"
+          className="shrink-0 rounded-full bg-white/15 px-2.5 py-0.5 font-semibold text-white hover:bg-white/25"
         >
           Send to scrub player
         </button>
@@ -366,9 +367,10 @@ function InlineCardPreview({ source, onFocusInMainPreview }: InlineVideoPreviewP
           }}
         >
           <FileVideo className="h-6 w-6 text-[#F26B35]" aria-hidden="true" />
-          <div className="font-mono-tabular mt-1.5 text-xs font-bold">
-            {source.width ?? 1920}×{source.height ?? 1080} ·{' '}
-            {source.duration ? formatDurationHuman(source.duration) : '--'}
+          <div className="font-mono-tabular mt-1.5 flex items-center justify-center gap-1.5 whitespace-nowrap text-xs font-bold">
+            <span>{source.width ?? 1920}×{source.height ?? 1080}</span>
+            <span className="text-[#A8A39B]">·</span>
+            <span>{source.duration ? formatDurationHuman(source.duration) : '--'}</span>
           </div>
           <div className="mt-0.5 text-[11px] text-[#A8A39B]">Desktop frame proxy</div>
         </div>
@@ -487,12 +489,10 @@ export function StepCuts({
   onBack,
   onNext,
 }: StepCutsProps) {
-  // Per-video Type/Paste drafts keyed by sourceId
   const [cardDrafts, setCardDrafts] = useState<
     Record<string, { start: string; end: string; name: string; error?: string | null }>
   >({});
 
-  // Single mode Type tab text fields synced with I/O / player draftStart & draftEnd
   const [singleStartText, setSingleStartText] = useState(() => formatTimecode(draftStart, true));
   const [singleEndText, setSingleEndText] = useState(() => formatTimecode(draftEnd, true));
   const [singleTypeError, setSingleTypeError] = useState<string | null>(null);
@@ -506,17 +506,14 @@ export function StepCuts({
     setSingleEndText(formatTimecode(draftEnd, true));
   }, [draftEnd]);
 
-  // Card expansion & inline preview states (Multiple: expanded by default; Bulk: collapsed by default)
   const [multipleCollapsedIds, setMultipleCollapsedIds] = useState<Set<string>>(() => new Set());
   const [inlinePreviewIds, setInlinePreviewIds] = useState<Set<string>>(() => new Set());
   const [bulkExpandedIds, setBulkExpandedIds] = useState<Set<string>>(() => new Set());
   const [bulkPreviewOpen, setBulkPreviewOpen] = useState(false);
 
-  // Bulk & group filtering
   const [bulkSearch, setBulkSearch] = useState('');
   const [onlyWithCuts, setOnlyWithCuts] = useState(false);
 
-  // Bulk dynamic virtualization state
   const bulkScrollRef = useRef<HTMLDivElement | null>(null);
   const [bulkScrollTop, setBulkScrollTop] = useState(0);
   const measuredHeightsRef = useRef<Map<string, number>>(new Map());
@@ -534,7 +531,6 @@ export function StepCuts({
     return m;
   }, [allSources]);
 
-  // Group evaluated cuts by sourceVideoId vs Unassigned
   const { cutsBySource, unassignedItems } = useMemo(() => {
     const map = new Map<string, EvaluatedCutItem[]>();
     const unassigned: EvaluatedCutItem[] = [];
@@ -558,7 +554,6 @@ export function StepCuts({
     return { cutsBySource: map, unassignedItems: unassigned };
   }, [evaluatedCuts, allSourceMap]);
 
-  // Extra sources that already hold cuts even if temporarily deselected
   const orphanAssignedSources = useMemo(() => {
     const extras: SourceVideo[] = [];
     for (const [sid] of cutsBySource.entries()) {
@@ -600,7 +595,6 @@ export function StepCuts({
     }
   }, []);
 
-  // Compute virtual offsets for Bulk mode
   const bulkOffsets = useMemo(() => {
     const offsets = new Float64Array(filteredBulkVideos.length + 1);
     let acc = 0;
@@ -618,7 +612,6 @@ export function StepCuts({
     }
     offsets[filteredBulkVideos.length] = acc;
     return offsets;
-    // measureVersion forces recompute when ResizeObserver detects height adjustments
   }, [filteredBulkVideos, bulkExpandedIds, cutsBySource, measureVersion]);
 
   const bulkTotalHeight = bulkOffsets[filteredBulkVideos.length] || 0;
@@ -738,7 +731,7 @@ export function StepCuts({
   };
 
   const renderGlobalSmartPasteBox = () => (
-    <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)]">
+    <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label
           htmlFor="cuts-smart-paste"
@@ -802,7 +795,7 @@ export function StepCuts({
       {parsedInput.kind === 'error' && (
         <div className="mt-3 flex items-start gap-2 rounded-2xl bg-[#FCECEC] px-3.5 py-2.5 text-xs text-[#B42318]">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span>{parsedInput.message}</span>
+          <span className="break-words">{parsedInput.message}</span>
         </div>
       )}
 
@@ -881,7 +874,7 @@ export function StepCuts({
                     <div className="font-mono-tabular text-[11px] text-[#78746E]">
                       #{cue.index} · {cue.startRaw} → {cue.endRaw}
                     </div>
-                    <div className="mt-0.5 leading-snug">{cue.text}</div>
+                    <div className="mt-0.5 leading-snug break-words">{cue.text}</div>
                   </div>
                 </button>
               );
@@ -895,7 +888,7 @@ export function StepCuts({
                   {srtSelectionBounds.count}{' '}
                   {srtSelectionBounds.count === 1 ? 'line' : 'lines'}
                 </span>
-                <span>
+                <span className="whitespace-nowrap">
                   {formatTimecode(srtSelectionBounds.start, true)} →{' '}
                   {formatTimecode(srtSelectionBounds.end, true)}
                 </span>
@@ -907,12 +900,12 @@ export function StepCuts({
                   onChange={(e) => onSrtCutNameChange(e.target.value)}
                   placeholder={srtSelectionBounds.suggestedName}
                   aria-label="Cut name for subtitle lines"
-                  className="min-h-[36px] flex-1 rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs text-[#141414]"
+                  className="min-h-[36px] min-w-0 flex-1 rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs text-[#141414]"
                 />
                 <button
                   type="button"
                   onClick={onAddCutFromSrt}
-                  className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#141414] px-4 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#2A2A2A]"
+                  className="inline-flex shrink-0 min-h-[36px] items-center gap-1.5 rounded-full bg-[#141414] px-4 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#2A2A2A]"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Add cut</span>
@@ -930,7 +923,7 @@ export function StepCuts({
     return (
       <div
         data-testid="unassigned-cuts-card"
-        className="rounded-3xl border-2 border-[#F26B35]/60 bg-[#FFF8F5] p-5 shadow-[var(--shadow-card)] space-y-4"
+        className="overflow-hidden rounded-3xl border-2 border-[#F26B35]/60 bg-[#FFF8F5] p-5 shadow-[var(--shadow-card)] space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -941,7 +934,7 @@ export function StepCuts({
               Cuts that did not match a video automatically. Confirm below or pick a source per row.
             </p>
           </div>
-          <span className="font-mono-tabular rounded-full bg-[#FCECEC] px-3 py-1 text-xs font-semibold text-[#B42318]">
+          <span className="shrink-0 font-mono-tabular rounded-full bg-[#FCECEC] px-3 py-1 text-xs font-semibold text-[#B42318]">
             Needs assignment
           </span>
         </div>
@@ -1059,9 +1052,8 @@ export function StepCuts({
     return (
       <div
         data-testid={`video-cuts-card-${src.id}`}
-        className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-[var(--shadow-card)] overflow-hidden"
+        className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-[var(--shadow-card)]"
       >
-        {/* Video Card Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
           <button
             type="button"
@@ -1074,21 +1066,20 @@ export function StepCuts({
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate text-sm font-bold text-[#141414]">{src.name}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-[#141414]">
+                  {src.name}
+                </span>
                 {isSelectedOutsidePool && (
-                  <span className="rounded-full bg-[#EFECE6] px-2 py-0.5 text-[10px] font-semibold text-[#5C5954]">
+                  <span className="shrink-0 rounded-full bg-[#EFECE6] px-2 py-0.5 text-[10px] font-semibold text-[#5C5954]">
                     Has staged cuts
                   </span>
                 )}
               </div>
-              <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#5C5954]">
-                <span>{src.duration ? formatDurationHuman(src.duration) : '--'}</span>
-                <span>·</span>
-                <span>
-                  {src.width ?? '--'}×{src.height ?? '--'}
-                </span>
+              <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#5C5954]">
+                <span className="whitespace-nowrap">{src.duration ? formatDurationHuman(src.duration) : '--'}</span>
+                <span className="whitespace-nowrap">{src.width ?? '--'}×{src.height ?? '--'}</span>
                 {src.status === 'unreadable' && (
-                  <span className="font-semibold text-[#B42318]">· Unreadable</span>
+                  <span className="whitespace-nowrap font-semibold text-[#B42318]">· Unreadable</span>
                 )}
               </div>
             </div>
@@ -1145,7 +1136,7 @@ export function StepCuts({
               type="button"
               onClick={options.onToggleExpand}
               aria-label={options.expanded ? `Collapse ${src.name}` : `Expand ${src.name}`}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]"
             >
               {options.expanded ? (
                 <ChevronUp className="h-4 w-4" aria-hidden="true" />
@@ -1156,7 +1147,6 @@ export function StepCuts({
           </div>
         </div>
 
-        {/* Expandable Body: Inline Preview (optional) -> Type/Paste Tabs -> Cuts Underneath */}
         {options.expanded && (
           <div className="border-t border-[var(--border-hairline)] bg-[#FAF9F6] p-4 space-y-4">
             {previewOpen && (
@@ -1219,19 +1209,14 @@ export function StepCuts({
     );
   };
 
-  // Determine the single video target when selectionMode === 'single'
   const singleSource = selectedSources[0] ?? focusedSource;
   const singleVideoCuts = singleSource ? (cutsBySource.get(singleSource.id) ?? []) : [];
 
   return (
-    <div className="space-y-6">
-      {/* ===================================================================== */}
-      {/* SINGLE VIDEO MODE (1 video selected)                                  */}
-      {/* ===================================================================== */}
+    <div className="space-y-6 pb-24">
       {selectionMode === 'single' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
-            {/* Large Scrub Player */}
             <div className="lg:col-span-7">
               <UnifiedPreviewPlayer
                 source={singleSource}
@@ -1257,10 +1242,9 @@ export function StepCuts({
               />
             </div>
 
-            {/* Type / Paste Tabs beside preview */}
-            <div className="lg:col-span-5 space-y-5">
+            <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-5">
               {singleSource && (
-                <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-4">
+                <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-4">
                   <div>
                     <h2 className="font-display text-base font-bold text-[#141414]">
                       Add cuts for {singleSource.name}
@@ -1305,8 +1289,7 @@ export function StepCuts({
                 </div>
               )}
 
-              {/* Optional SRT / Multi-File Smart Import Accordion */}
-              <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-[var(--shadow-card)] overflow-hidden">
+              <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-[var(--shadow-card)]">
                 <button
                   type="button"
                   onClick={() => setSingleExtrasOpen((o) => !o)}
@@ -1331,8 +1314,7 @@ export function StepCuts({
 
           {renderUnassignedCard()}
 
-          {/* Single Video's Cuts Directly Underneath */}
-          <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-4">
+          <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
               <div>
                 <h2 className="font-display text-base font-bold text-[#141414]">
@@ -1398,17 +1380,10 @@ export function StepCuts({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* MULTIPLE VIDEOS MODE (2 to bulkThreshold - 1 videos selected)         */}
-      {/* ===================================================================== */}
       {selectionMode === 'multiple' && (
         <div className="space-y-5">
-          {/* Top Row: Global Paste Box + Focus Scrub Preview */}
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
-            <div className="lg:col-span-7 space-y-5">
-              {renderGlobalSmartPasteBox()}
-            </div>
-            <div className="lg:col-span-5">
+            <div className="lg:col-span-7">
               <UnifiedPreviewPlayer
                 source={focusedSource}
                 videoRef={videoRef}
@@ -1432,13 +1407,14 @@ export function StepCuts({
                 large={false}
               />
             </div>
+            <div className="lg:col-span-5 lg:sticky lg:top-6 space-y-5">
+              {renderGlobalSmartPasteBox()}
+            </div>
           </div>
 
           {renderUnassignedCard()}
-
           {renderBulkActionsToolbar()}
 
-          {/* Per-video Grouped Cards (Expanded by default, inline preview toggle) */}
           <div className="space-y-4">
             {groupedSources.map((src) => {
               const expanded = !multipleCollapsedIds.has(src.id);
@@ -1462,14 +1438,10 @@ export function StepCuts({
         </div>
       )}
 
-      {/* ===================================================================== */}
-      {/* BULK MODE (bulkThreshold+ videos, e.g. 11+ to 2,400+): Virtualized     */}
-      {/* ===================================================================== */}
       {selectionMode === 'bulk' && (
         <div className="space-y-5">
           {renderGlobalSmartPasteBox()}
 
-          {/* Docked Expandable Preview Player (auto-opens when clicking any cut row) */}
           {(bulkPreviewOpen || activeCutId !== null) && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-1">
@@ -1512,11 +1484,9 @@ export function StepCuts({
           )}
 
           {renderUnassignedCard()}
-
           {renderBulkActionsToolbar()}
 
-          {/* Bulk Controls: Search, Show Only Videos With Cuts, Expand/Collapse */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-5 py-3.5 shadow-[var(--shadow-card)]">
+          <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white/95 px-5 py-3.5 shadow-[var(--shadow-card)] backdrop-blur-sm">
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative w-64">
                 <Search
@@ -1583,9 +1553,8 @@ export function StepCuts({
             </div>
           </div>
 
-          {/* Dynamic-Height Virtualized Container (collapsed by default) */}
           {filteredBulkVideos.length === 0 ? (
-            <div className="rounded-3xl border border-[var(--border-hairline)] bg-white py-12 text-center text-sm text-[#5C5954] shadow-[var(--shadow-card)]">
+            <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-white py-12 text-center text-sm text-[#5C5954] shadow-[var(--shadow-card)]">
               {onlyWithCuts
                 ? 'No videos have staged cuts yet. Uncheck "Show only videos with cuts" or paste multi-file JSON above.'
                 : 'No selected videos match your search filter.'}
@@ -1595,8 +1564,7 @@ export function StepCuts({
               ref={bulkScrollRef}
               onScroll={(e) => setBulkScrollTop(e.currentTarget.scrollTop)}
               data-testid="bulk-virtual-list"
-              className="relative overflow-y-auto pr-1"
-              style={{ height: BULK_LIST_HEIGHT }}
+              className="relative h-[680px] w-full overflow-y-auto pr-2"
             >
               <div style={{ height: bulkTotalHeight, position: 'relative' }}>
                 {bulkEndIdx >= bulkStartIdx &&
@@ -1630,8 +1598,7 @@ export function StepCuts({
         </div>
       )}
 
-      {/* Step Footer Navigation */}
-      <div className="flex flex-col gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-6 py-4 shadow-[var(--shadow-card)] sm:flex-row sm:items-center sm:justify-between">
+      <div className="sticky bottom-0 z-30 flex flex-col gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white/95 px-6 py-4 shadow-[var(--shadow-card)] backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
         <button
           type="button"
           onClick={onBack}
@@ -1644,7 +1611,7 @@ export function StepCuts({
         {blockedSummary && (
           <div className="flex items-center gap-2 rounded-full bg-[#FFF1EB] px-4 py-1.5 text-xs font-semibold text-[#C24515]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>{blockedSummary} (fix before queueing)</span>
+            <span className="break-words">{blockedSummary} (fix before queueing)</span>
           </div>
         )}
 
