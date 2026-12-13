@@ -658,6 +658,17 @@ export function StepCuts({
     return m;
   }, [selectedSources]);
 
+  const focusedSelectionIndex = selectedSources.findIndex((source) => source.id === focusedSource?.id);
+  const sourceNavigation =
+    selectedSources.length > 1 && focusedSelectionIndex >= 0
+      ? {
+          position: focusedSelectionIndex,
+          total: selectedSources.length,
+          onPrevious: () => onFocusSource(selectedSources[focusedSelectionIndex - 1].id),
+          onNext: () => onFocusSource(selectedSources[focusedSelectionIndex + 1].id),
+        }
+      : undefined;
+
   const allSourceMap = useMemo(() => {
     const m = new Map<string, SourceVideo>();
     for (const s of allSources) m.set(s.id, s);
@@ -1562,6 +1573,7 @@ export function StepCuts({
             <div className="lg:col-span-7">
               <UnifiedPreviewPlayer
                 source={singleSource}
+                sourceNavigation={sourceNavigation}
                 videoRef={videoRef}
                 isPlaying={isPlaying}
                 onPlayingChange={onPlayingChange}
@@ -1756,6 +1768,7 @@ export function StepCuts({
             <div className="lg:col-span-7">
               <UnifiedPreviewPlayer
                 source={focusedSource}
+                sourceNavigation={sourceNavigation}
                 videoRef={videoRef}
                 isPlaying={isPlaying}
                 onPlayingChange={onPlayingChange}
@@ -1851,6 +1864,7 @@ export function StepCuts({
               {bulkPreviewOpen && (
                 <UnifiedPreviewPlayer
                   source={focusedSource}
+                  sourceNavigation={sourceNavigation}
                   videoRef={videoRef}
                   isPlaying={isPlaying}
                   onPlayingChange={onPlayingChange}

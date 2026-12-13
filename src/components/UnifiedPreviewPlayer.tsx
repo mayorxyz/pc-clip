@@ -12,6 +12,12 @@ import { formatTimecode } from '../utils/time';
 
 interface UnifiedPreviewPlayerProps {
   source: SourceVideo | null;
+  sourceNavigation?: {
+    position: number;
+    total: number;
+    onPrevious: () => void;
+    onNext: () => void;
+  };
   videoRef: React.MutableRefObject<HTMLVideoElement | null>;
   isPlaying: boolean;
   onPlayingChange: (playing: boolean) => void;
@@ -35,6 +41,7 @@ interface UnifiedPreviewPlayerProps {
 
 export function UnifiedPreviewPlayer({
   source,
+  sourceNavigation,
   videoRef,
   isPlaying,
   onPlayingChange,
@@ -187,6 +194,30 @@ export function UnifiedPreviewPlayer({
               <span>In {formatTimecode(draftStart, true)}</span>
               <span>Out {formatTimecode(draftEnd, true)}</span>
             </div>
+          </div>
+        )}
+        {source && sourceNavigation && sourceNavigation.total > 1 && (
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-between px-3">
+            <button
+              type="button"
+              disabled={sourceNavigation.position <= 0}
+              onClick={sourceNavigation.onPrevious}
+              aria-label="Previous selected video"
+              title="Previous selected video"
+              className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-black/80 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={sourceNavigation.position >= sourceNavigation.total - 1}
+              onClick={sourceNavigation.onNext}
+              aria-label="Next selected video"
+              title="Next selected video"
+              className="pointer-events-auto inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/20 bg-black/60 text-white shadow-lg backdrop-blur-sm transition-colors hover:bg-black/80 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+            >
+              <ChevronRight className="h-5 w-5" aria-hidden="true" />
+            </button>
           </div>
         )}
       </div>
