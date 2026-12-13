@@ -17,7 +17,7 @@ import { LibraryPage } from './pages/LibraryPage';
 import { QueuePage } from './pages/QueuePage';
 import { SettingsPage } from './pages/SettingsPage';
 import { PageId, QueueJob, SourceVideo } from './types/app';
-import { EditableCut, nextLocalId } from './utils/cutsParser';
+import { EditableCut, JoinedClipDraft, nextLocalId } from './utils/cutsParser';
 import {
   deleteFileInOutputDirectory,
   getDirectoryPermissionState,
@@ -244,6 +244,9 @@ export default function App() {
 
   // Cuts & Queue
   const [cuts, setCuts] = useState<EditableCut[]>([]);
+  const [joinedClips, setJoinedClips] = useState<JoinedClipDraft[]>([]);
+  const [outputCombineMode, setOutputCombineMode] = useState<'separate' | 'merge'>('separate');
+  const [mergedReelName, setMergedReelName] = useState<string>('merged_highlight');
   const [jobs, setJobs] = useState<QueueJob[]>([]);
   const jobsRef = useRef<QueueJob[]>([]);
   jobsRef.current = jobs;
@@ -808,14 +811,26 @@ export default function App() {
             return;
           }
 
-          // 2. Open source stream ONCE per source group
-          if (!openSourcesRef.current.has(sourceId)) {
-            await engine.openSource(
-              sourceId,
-              nextJob.cutInput.sourceFile ?? nextJob.cutInput.sourcePath,
-            );
-            openSourcesRef.current.add(sourceId);
-            syncOpenSourceIds();
+          // 2. Open source stream(s) ONCE per source group (including multi-source joined parts)
+          const sourcesToEnsure: Array<{ id: string; ref: File | string }> = [
+            { id: sourceId, ref: nextJob.cutInput.sourceFile ?? nextJob.cutInput.sourcePath },
+          ];
+          if (nextJob.cutInput.parts) {
+            for (const p of nextJob.cutInput.parts) {
+              if (!sourcesToEnsure.some((s) => s.id === p.sourceId)) {
+                sourcesToEnsure.push({
+                  id: p.sourceId,
+                  ref: p.sourceFile ?? p.sourcePath,
+                });
+              }
+            }
+          }
+          for (const entry of sourcesToEnsure) {
+            if (!openSourcesRef.current.has(entry.id)) {
+              await engine.openSource(entry.id, entry.ref);
+              openSourcesRef.current.add(entry.id);
+              syncOpenSourceIds();
+            }
           }
 
           // 3. Execute cut
@@ -937,17 +952,24 @@ export default function App() {
         } finally {
           activeWorkersRef.current.delete(activeId);
 
-          // Close source handle when no queued or running jobs remain for this sourceId
-          const stillHasSourceJobs = jobsRef.current.some(
-            (j) =>
-              j.id !== activeId &&
-              j.sourceId === sourceId &&
-              (j.status === 'queued' || j.status === 'running'),
-          );
-          if (!stillHasSourceJobs && openSourcesRef.current.has(sourceId)) {
-            openSourcesRef.current.delete(sourceId);
-            syncOpenSourceIds();
-            await engine.closeSource(sourceId).catch(() => {});
+          // Close source handles when no queued or running jobs remain referencing them
+          const candidateCloseIds = new Set<string>([sourceId]);
+          if (nextJob.cutInput.parts) {
+            for (const p of nextJob.cutInput.parts) candidateCloseIds.add(p.sourceId);
+          }
+
+          for (const cid of candidateCloseIds) {
+            const stillHasSourceJobs = jobsRef.current.some(
+              (j) =>
+                j.id !== activeId &&
+                (j.status === 'queued' || j.status === 'running') &&
+                (j.sourceId === cid || Boolean(j.cutInput.parts?.some((p) => p.sourceId === cid))),
+            );
+            if (!stillHasSourceJobs && openSourcesRef.current.has(cid)) {
+              openSourcesRef.current.delete(cid);
+              syncOpenSourceIds();
+              await engine.closeSource(cid).catch(() => {});
+            }
           }
 
           setQueueTick((t) => t + 1);
@@ -1233,9 +1255,21 @@ export default function App() {
               onRemoveSources={handleRemoveSources}
               settings={settings}
               outputDirName={outputDirHandle?.name ?? null}
+              existingOutputNames={[
+                ...clips.map((c) => c.name),
+                ...jobs
+                  .filter((j) => j.status === 'queued' || j.status === 'running' || j.status === 'done')
+                  .map((j) => j.cutInput.outputName),
+              ]}
               onQueueJobs={handleQueueJobs}
               cuts={cuts}
               onChangeCuts={setCuts}
+              joinedClips={joinedClips}
+              onChangeJoinedClips={setJoinedClips}
+              outputCombineMode={outputCombineMode}
+              onChangeOutputCombineMode={setOutputCombineMode}
+              mergedReelName={mergedReelName}
+              onChangeMergedReelName={setMergedReelName}
               finishedClip={finishedCreateClip}
               onDismissFinishedClip={() => setFinishedCreateClip(null)}
             />

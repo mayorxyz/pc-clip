@@ -31,21 +31,18 @@ export function parseTimestamp(raw: string | number | undefined | null): number 
 
 export function formatTimecode(seconds: number, includeMillis = true): string {
   const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
-  const hrs = Math.floor(safe / 3600);
-  const mins = Math.floor((safe % 3600) / 60);
-  const secs = Math.floor(safe % 60);
-  const ms = Math.round((safe - Math.floor(safe)) * 1000);
+  const fracMs = Math.round((safe - Math.floor(safe)) * 1000);
 
-  const carrySec = ms === 1000 ? 1 : 0;
-  const finalMs = ms === 1000 ? 0 : ms;
+  const carrySec = fracMs === 1000 ? 1 : 0;
+  const finalMs = fracMs === 1000 ? 0 : fracMs;
   const totalWhole = Math.floor(safe) + carrySec;
   const fHrs = Math.floor(totalWhole / 3600);
   const fMins = Math.floor((totalWhole % 3600) / 60);
   const fSecs = totalWhole % 60;
 
-  const hh = String(hrs >= 0 ? fHrs : 0).padStart(2, '0');
-  const mm = String(mins >= 0 ? fMins : 0).padStart(2, '0');
-  const ss = String(secs >= 0 ? fSecs : 0).padStart(2, '0');
+  const hh = String(Math.max(0, fHrs)).padStart(2, '0');
+  const mm = String(Math.max(0, fMins)).padStart(2, '0');
+  const ss = String(Math.max(0, fSecs)).padStart(2, '0');
 
   if (!includeMillis) {
     return `${hh}:${mm}:${ss}`;

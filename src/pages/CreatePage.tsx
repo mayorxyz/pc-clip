@@ -1,32 +1,49 @@
 import { Check, Keyboard, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { EvaluatedJoinedClipItem } from '../components/create/JoinClipsComposer';
+import { GeneratedCutPayload } from '../components/create/SmartGeneratorsPanel';
+import { EvaluatedCutItem, StepCuts } from '../components/create/StepCuts';
+import {
+  ApplyScope,
+  CompiledOutputItem,
+  EvaluatedOutputItem,
+  StepOutput,
+} from '../components/create/StepOutput';
 import { QuickAddedEntry, StepSource } from '../components/create/StepSource';
-import { StepCuts } from '../components/create/StepCuts';
-import { ApplyScope, EvaluatedOutputItem, StepOutput } from '../components/create/StepOutput';
 import {
   buildVideoFilterGraph,
   CropAlign,
   CutJobInput,
   CutLayout,
   CutModeSetting,
+  CutPartSpec,
   FitModeSetting,
   formatFitLabel,
   ResolutionPreset,
   resolveCutMode,
   resolveFitMode,
+  VideoProbeResult,
 } from '../engine';
 import { SourceVideo } from '../types/app';
 import { resolveTargetDimensions } from '../utils/configLoader';
 import {
+  deduplicateOutputNames,
+  detectRangeOverlaps,
+  inspectJoinedSpecs,
+  validateJoinedClip,
+} from '../utils/cutGenerators';
+import {
   autoParseCutsInput,
+  CutPartDraft,
   EditableCut,
+  JoinedClipDraft,
   nextLocalId,
   SrtCue,
   TargetCutParseItem,
   validateEditableCut,
 } from '../utils/cutsParser';
 import { formatSelectionModeBadge, getSelectionMode } from '../utils/selectionMode';
-import { matchInputToSources } from '../utils/sourceMatcher';
+import { matchInputToSources, SourceMatchResult } from '../utils/sourceMatcher';
 import { AppSettings, formatFilenameFromPattern, SavedClipRecord } from '../utils/storage';
 import { formatTimecode, parseTimestamp } from '../utils/time';
 
@@ -49,12 +66,29 @@ interface CreatePageProps {
   onRemoveSources: (ids: string[]) => void;
   settings: AppSettings;
   outputDirName: string | null;
+  existingOutputNames?: string[];
   onQueueJobs: (jobs: CutJobInput[]) => void;
   cuts: EditableCut[];
   onChangeCuts: (updater: (prev: EditableCut[]) => EditableCut[]) => void;
+  joinedClips: JoinedClipDraft[];
+  onChangeJoinedClips: (updater: (prev: JoinedClipDraft[]) => JoinedClipDraft[]) => void;
+  outputCombineMode: 'separate' | 'merge';
+  onChangeOutputCombineMode: (mode: 'separate' | 'merge') => void;
+  mergedReelName: string;
+  onChangeMergedReelName: (name: string) => void;
   finishedClip: SavedClipRecord | null;
   onDismissFinishedClip: () => void;
 }
+
+interface UndoSnapshot {
+  label: string;
+  cuts: EditableCut[];
+  joinedClips: JoinedClipDraft[];
+  outputCombineMode: 'separate' | 'merge';
+  mergedReelName: string;
+}
+
+const MAX_UNDO_HISTORY = 30;
 
 const EXAMPLE_BATCH_JSON = `[
   {
@@ -72,18 +106,20 @@ const EXAMPLE_BATCH_JSON = `[
     "frame_method": "exact"
   },
   {
-    "input": "podcast_cam_ep42",
-    "start": "00:00:10.000",
-    "end": "00:00:22.000",
-    "output": "podcast_cold_open"
-  },
-  {
-    "input": "missing_camera_reel.mp4",
-    "start": "00:00:04.000",
-    "end": "00:00:12.000",
-    "output": "unmatched_cut_example"
+    "label": "podcast_opener",
+    "start": "00:00:10",
+    "end": "00:00:22"
   }
 ]`;
+
+const EXAMPLE_JOIN_JSON = `{
+  "label": "highlight",
+  "merge": true,
+  "parts": [
+    { "source": "demo.mp4", "start": "00:00:02", "end": "00:00:10" },
+    { "source": "keynote_stage.mp4", "start": "00:00:15", "end": "00:00:25" }
+  ]
+}`;
 
 const EXAMPLE_LINES = `00:00:02 - 00:00:08 intro_hook
 00:00:12.500 - 00:00:19.000 key_demo`;
@@ -101,6 +137,79 @@ Auto cut mode keeps Fast copy whenever frames match.
 Ambiguous matches pause cleanly for one-click selection.`;
 
 type WizardStep = 1 | 2 | 3;
+
+function buildSourceProbe(src: SourceVideo): VideoProbeResult {
+  return {
+    fileName: src.name,
+    filePath: src.relativePath,
+    sizeBytes: src.sizeBytes,
+    mimeType: src.name.endsWith('.webm') ? 'video/webm' : 'video/mp4',
+    duration: src.duration ?? 120,
+    width: src.width ?? 1920,
+    height: src.height ?? 1080,
+    fps: src.fps ?? 30,
+    hasAudio: src.hasAudio ?? true,
+    codec: src.codec ?? 'h264',
+    pixelFormat: src.pixelFormat ?? 'yuv420p',
+    rotation: src.rotation ?? 0,
+    audioCodec: src.audioCodec ?? 'aac',
+    audioSampleRate: src.audioSampleRate ?? 48000,
+    audioChannels: src.audioChannels ?? 2,
+    browserPlayable: src.browserPlayable !== false,
+    readable: src.status !== 'unreadable',
+  };
+}
+
+/**
+ * Matches a hint against the pool, and explicitly checks `allSources` when two or more
+ * indexed videos share the same filename so ambiguous references ask the user instead of guessing.
+ */
+function resolveHintAcrossSources(
+  hint: string | undefined,
+  pool: SourceVideo[],
+  allSources: SourceVideo[],
+): SourceMatchResult {
+  const cleanHint = (hint ?? '').trim();
+  if (!cleanHint) {
+    return { status: 'none', candidates: [], reason: 'No input filename specified.' };
+  }
+
+  const hasDirSep = cleanHint.includes('/') || cleanHint.includes('\\');
+  const baseLower = (cleanHint.split(/[/\\]/).pop() || cleanHint).toLowerCase();
+  if (!hasDirSep && allSources.length > 1) {
+    const duplicateNamed = allSources.filter((s) => s.name.toLowerCase() === baseLower);
+    if (duplicateNamed.length > 1) {
+      return {
+        status: 'ambiguous',
+        candidates: duplicateNamed.slice(0, 8),
+        reason: `${duplicateNamed.length} files share filename "${baseLower}". Choose which one this refers to.`,
+      };
+    }
+  }
+
+  const poolResult = matchInputToSources(cleanHint, pool);
+  if (poolResult.status !== 'missing') return poolResult;
+  if (pool.length !== allSources.length) {
+    return matchInputToSources(cleanHint, allSources);
+  }
+  return poolResult;
+}
+
+function cloneCuts(list: EditableCut[]): EditableCut[] {
+  return list.map((c) => ({
+    ...c,
+    segments: c.segments.map((s) => ({ ...s })),
+    metadata: c.metadata ? { ...c.metadata } : undefined,
+  }));
+}
+
+function cloneJoinedClips(list: JoinedClipDraft[]): JoinedClipDraft[] {
+  return list.map((jc) => ({
+    ...jc,
+    parts: jc.parts.map((p) => ({ ...p })),
+    metadata: jc.metadata ? { ...jc.metadata } : undefined,
+  }));
+}
 
 export function CreatePage({
   sources,
@@ -121,9 +230,16 @@ export function CreatePage({
   onRemoveSources,
   settings,
   outputDirName,
+  existingOutputNames = [],
   onQueueJobs,
   cuts,
   onChangeCuts,
+  joinedClips,
+  onChangeJoinedClips,
+  outputCombineMode,
+  onChangeOutputCombineMode,
+  mergedReelName,
+  onChangeMergedReelName,
   finishedClip,
   onDismissFinishedClip,
 }: CreatePageProps) {
@@ -134,6 +250,9 @@ export function CreatePage({
   const [currentTime, setCurrentTime] = useState(0);
   const [playerDuration, setPlayerDuration] = useState(0);
   const [showShortcuts, setShowShortcuts] = useState(false);
+
+  // Undo history stack for deletes and reorders
+  const [undoStack, setUndoStack] = useState<UndoSnapshot[]>([]);
 
   // Step 1 quick-cut activity list
   const [quickEntries, setQuickEntries] = useState<QuickAddedEntry[]>([]);
@@ -188,8 +307,13 @@ export function CreatePage({
     for (const c of cuts) {
       if (c.sourceVideoId) set.add(c.sourceVideoId);
     }
+    for (const jc of joinedClips) {
+      for (const p of jc.parts) {
+        if (p.sourceVideoId) set.add(p.sourceVideoId);
+      }
+    }
     return set;
-  }, [cuts]);
+  }, [cuts, joinedClips]);
 
   const focusedSource = useMemo(() => {
     if (focusedSourceId) {
@@ -217,18 +341,50 @@ export function CreatePage({
     setDraftError(null);
   }, [focusedSource?.id, focusedSource?.duration]);
 
-  // Auto-reconcile missing cuts if newly imported or selected sources match cleanly
   const matchingSourcePool = useMemo(
     () => (selectedSources.length > 0 ? selectedSources : sources),
     [selectedSources, sources],
   );
 
+  const pushUndoSnapshot = useCallback(
+    (label: string) => {
+      const snap: UndoSnapshot = {
+        label,
+        cuts: cloneCuts(cuts),
+        joinedClips: cloneJoinedClips(joinedClips),
+        outputCombineMode,
+        mergedReelName,
+      };
+      setUndoStack((prev) => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), snap]);
+    },
+    [cuts, joinedClips, outputCombineMode, mergedReelName],
+  );
+
+  const handleUndo = useCallback(() => {
+    setUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      onChangeCuts(() => last.cuts);
+      onChangeJoinedClips(() => last.joinedClips);
+      onChangeOutputCombineMode(last.outputCombineMode);
+      onChangeMergedReelName(last.mergedReelName);
+      setSelectedCutIds([]);
+      return prev.slice(0, -1);
+    });
+  }, [
+    onChangeCuts,
+    onChangeJoinedClips,
+    onChangeMergedReelName,
+    onChangeOutputCombineMode,
+  ]);
+
+  // Auto-reconcile missing cuts if newly imported or selected sources match cleanly
   useEffect(() => {
     if (matchingSourcePool.length === 0 || cuts.length === 0) return;
     let anyChanged = false;
     const next = cuts.map((c) => {
       if (c.matchStatus === 'missing' && c.inputHint) {
-        const res = matchInputToSources(c.inputHint, matchingSourcePool);
+        const res = resolveHintAcrossSources(c.inputHint, matchingSourcePool, sources);
         if (res.status === 'matched' && res.matchedSource) {
           anyChanged = true;
           return {
@@ -252,7 +408,45 @@ export function CreatePage({
     if (anyChanged) {
       onChangeCuts(() => next);
     }
-  }, [matchingSourcePool, cuts, onChangeCuts]);
+  }, [matchingSourcePool, sources, cuts, onChangeCuts]);
+
+  // Auto-reconcile missing parts inside JoinedClips
+  useEffect(() => {
+    if (matchingSourcePool.length === 0 || joinedClips.length === 0) return;
+    let anyChanged = false;
+    const next = joinedClips.map((jc) => {
+      let partsChanged = false;
+      const nextParts = jc.parts.map((p) => {
+        if (p.matchStatus === 'missing' && p.sourceHint) {
+          const res = resolveHintAcrossSources(p.sourceHint, matchingSourcePool, sources);
+          if (res.status === 'matched' && res.matchedSource) {
+            partsChanged = true;
+            return {
+              ...p,
+              sourceVideoId: res.matchedSource.id,
+              matchStatus: 'matched' as const,
+              matchReason: res.reason,
+            };
+          }
+          if (res.status === 'ambiguous') {
+            partsChanged = true;
+            return {
+              ...p,
+              matchStatus: 'ambiguous' as const,
+              matchReason: res.reason,
+            };
+          }
+        }
+        return p;
+      });
+      if (!partsChanged) return jc;
+      anyChanged = true;
+      return { ...jc, parts: nextParts };
+    });
+    if (anyChanged) {
+      onChangeJoinedClips(() => next);
+    }
+  }, [matchingSourcePool, sources, joinedClips, onChangeJoinedClips]);
 
   const parsedInput = useMemo(
     () =>
@@ -406,7 +600,15 @@ export function CreatePage({
     setActiveCutId(newCut.id);
     setDraftName('');
     setDraftError(null);
-  }, [focusedSource, draftEnd, draftStart, effectiveDuration, createCutForSource, draftName, onChangeCuts]);
+  }, [
+    focusedSource,
+    draftEnd,
+    draftStart,
+    effectiveDuration,
+    createCutForSource,
+    draftName,
+    onChangeCuts,
+  ]);
 
   // Step 1 Quick Cut handlers
   const handleQuickAddToCuts = useCallback(
@@ -434,7 +636,7 @@ export function CreatePage({
       const sw = src.width ?? 1920;
       const sh = src.height ?? 1080;
       const cleanClipName = name.trim() || `${src.name.replace(/\.[^.]+$/, '')}_quick`;
-      const formattedName = formatFilenameFromPattern(settings.filenamePattern, {
+      const rawFormattedName = formatFilenameFromPattern(settings.filenamePattern, {
         sourceName: src.name,
         clipName: cleanClipName,
         index: 1,
@@ -442,26 +644,14 @@ export function CreatePage({
         mode: 'fast',
         startSeconds: start,
       });
+      const [formattedName] = deduplicateOutputNames([rawFormattedName], existingOutputNames);
 
       const job: CutJobInput = {
         id: nextLocalId('job'),
         sourceId: src.id,
         sourcePath: src.relativePath,
         sourceFile: src.file,
-        sourceProbe: {
-          fileName: src.name,
-          filePath: src.relativePath,
-          sizeBytes: src.sizeBytes,
-          mimeType: 'video/mp4',
-          duration: src.duration ?? 120,
-          width: sw,
-          height: sh,
-          fps: src.fps ?? 30,
-          hasAudio: src.hasAudio ?? true,
-          codec: src.codec,
-          browserPlayable: src.browserPlayable !== false,
-          readable: src.status !== 'unreadable',
-        },
+        sourceProbe: buildSourceProbe(src),
         outputName: formattedName,
         outputPath: outputDirName ? `${outputDirName}/${formattedName}.mp4` : `${formattedName}.mp4`,
         segments: [{ start, end }],
@@ -492,7 +682,7 @@ export function CreatePage({
       setQuickEntries((prev) => [
         {
           id: job.id,
-          clipName: cleanClipName,
+          clipName: formattedName,
           sourceName: src.name,
           startSeconds: start,
           endSeconds: end,
@@ -503,65 +693,181 @@ export function CreatePage({
 
       onQueueJobs([job]);
     },
-    [onQueueJobs, outputDirName, settings],
+    [existingOutputNames, onQueueJobs, outputDirName, settings],
   );
 
-  const buildEditableCutsFromPastedItems = useCallback(
-    (src: SourceVideo, items: TargetCutParseItem[]): EditableCut[] => {
-      return items
+  const resolveJoinedClipDraft = useCallback(
+    (rawClip: JoinedClipDraft, fallbackSource: SourceVideo | null): JoinedClipDraft => {
+      const pool = matchingSourcePool;
+      return {
+        ...rawClip,
+        parts: rawClip.parts.map((part) => {
+          if (part.sourceHint) {
+            const res = resolveHintAcrossSources(part.sourceHint, pool, sources);
+            if (res.status === 'matched' && res.matchedSource) {
+              return {
+                ...part,
+                sourceVideoId: res.matchedSource.id,
+                matchStatus: 'matched',
+                matchReason: res.reason,
+              };
+            }
+            return {
+              ...part,
+              sourceVideoId: '',
+              matchStatus: res.status,
+              matchReason: res.reason,
+            };
+          }
+          const fid = fallbackSource?.id ?? '';
+          return {
+            ...part,
+            sourceVideoId: fid,
+            matchStatus: fid ? 'manual' : 'missing',
+            matchReason: fid ? undefined : 'Choose a source file.',
+          };
+        }),
+      };
+    },
+    [matchingSourcePool, sources],
+  );
+
+  const routePastedItemsForSource = useCallback(
+    (src: SourceVideo, items: TargetCutParseItem[]) => {
+      const newCuts: EditableCut[] = [];
+      const newJoined: JoinedClipDraft[] = [];
+
+      items
         .filter((it) => !it.error && it.segments.length > 0)
-        .map((it, idx) => ({
-          id: nextLocalId('cut'),
-          name: it.name || `cut_${cuts.length + idx + 1}`,
-          sourceVideoId: src.id,
-          matchStatus: 'manual',
-          segments: it.segments.map((seg) => ({
-            id: nextLocalId('seg'),
-            startText: seg.startText,
-            endText: seg.endText,
-          })),
-          mode: batchMode,
-          layout: batchLayout,
-          fitMode: batchFitMode,
-          cropAlign: batchCropAlign,
-          letterboxColor: batchLetterboxColor,
-          resolutionPreset: batchResolution,
-          customWidth: batchCustomWidth,
-          customHeight: batchCustomHeight,
-        }));
+        .forEach((it, idx) => {
+          if (it.isMergedParts && it.mergedParts && it.mergedParts.length > 0) {
+            const hasForeignOrFull = it.mergedParts.some(
+              (mp) =>
+                mp.fullVideo ||
+                (mp.sourceHint && mp.sourceHint.toLowerCase() !== src.name.toLowerCase()),
+            );
+            const resolvedParts: CutPartDraft[] = it.mergedParts.map((mp) => {
+              if (mp.sourceHint) {
+                const res = resolveHintAcrossSources(mp.sourceHint, matchingSourcePool, sources);
+                if (res.status === 'matched' && res.matchedSource) {
+                  return {
+                    id: nextLocalId('part'),
+                    sourceVideoId: res.matchedSource.id,
+                    sourceHint: mp.sourceHint,
+                    matchStatus: 'matched',
+                    matchReason: res.reason,
+                    startText: mp.startText,
+                    endText: mp.endText,
+                    fullVideo: mp.fullVideo,
+                  };
+                }
+                return {
+                  id: nextLocalId('part'),
+                  sourceVideoId: '',
+                  sourceHint: mp.sourceHint,
+                  matchStatus: res.status,
+                  matchReason: res.reason,
+                  startText: mp.startText,
+                  endText: mp.endText,
+                  fullVideo: mp.fullVideo,
+                };
+              }
+              return {
+                id: nextLocalId('part'),
+                sourceVideoId: src.id,
+                matchStatus: 'manual',
+                startText: mp.startText,
+                endText: mp.endText,
+                fullVideo: mp.fullVideo,
+              };
+            });
+
+            if (
+              hasForeignOrFull ||
+              resolvedParts.some((rp) => rp.sourceVideoId !== src.id || rp.matchStatus === 'ambiguous')
+            ) {
+              newJoined.push({
+                id: nextLocalId('join'),
+                name: it.name || `highlight_${joinedClips.length + newJoined.length + 1}`,
+                parts: resolvedParts,
+                mode: batchMode,
+                layout: batchLayout,
+                fitMode: batchFitMode,
+                cropAlign: batchCropAlign,
+                letterboxColor: batchLetterboxColor,
+                resolutionPreset: batchResolution,
+                customWidth: batchCustomWidth,
+                customHeight: batchCustomHeight,
+              });
+              return;
+            }
+          }
+
+          newCuts.push({
+            id: nextLocalId('cut'),
+            name: it.name || `cut_${cuts.length + idx + 1}`,
+            sourceVideoId: src.id,
+            matchStatus: 'manual',
+            segments: it.segments.map((seg) => ({
+              id: nextLocalId('seg'),
+              startText: seg.startText,
+              endText: seg.endText,
+            })),
+            mode: batchMode,
+            layout: batchLayout,
+            fitMode: batchFitMode,
+            cropAlign: batchCropAlign,
+            letterboxColor: batchLetterboxColor,
+            resolutionPreset: batchResolution,
+            customWidth: batchCustomWidth,
+            customHeight: batchCustomHeight,
+          });
+        });
+
+      return { newCuts, newJoined };
     },
     [
-      cuts.length,
-      batchMode,
-      batchLayout,
-      batchFitMode,
       batchCropAlign,
-      batchLetterboxColor,
-      batchResolution,
-      batchCustomWidth,
       batchCustomHeight,
+      batchCustomWidth,
+      batchFitMode,
+      batchLayout,
+      batchLetterboxColor,
+      batchMode,
+      batchResolution,
+      cuts.length,
+      joinedClips.length,
+      matchingSourcePool,
+      sources,
     ],
   );
 
   const handleQuickAddPastedToCuts = useCallback(
     (src: SourceVideo, items: TargetCutParseItem[]) => {
-      const added = buildEditableCutsFromPastedItems(src, items);
-      if (added.length === 0) return;
-      onChangeCuts((prev) => [...prev, ...added]);
-      setActiveCutId(added[0].id);
-      setQuickEntries((prev) => [
-        ...added.map((c, idx) => ({
-          id: c.id,
-          clipName: c.name,
-          sourceName: src.name,
-          startSeconds: items[idx]?.startSeconds ?? 0,
-          endSeconds: items[idx]?.endSeconds ?? 0,
-          destination: 'cuts' as const,
-        })),
-        ...prev,
-      ]);
+      const { newCuts, newJoined } = routePastedItemsForSource(src, items);
+      if (newCuts.length > 0) {
+        onChangeCuts((prev) => [...prev, ...newCuts]);
+        setActiveCutId(newCuts[0].id);
+        setQuickEntries((prev) => [
+          ...newCuts.map((c) => {
+            const firstSeg = c.segments[0];
+            return {
+              id: c.id,
+              clipName: c.name,
+              sourceName: src.name,
+              startSeconds: firstSeg ? (parseTimestamp(firstSeg.startText) ?? 0) : 0,
+              endSeconds: firstSeg ? (parseTimestamp(firstSeg.endText) ?? 0) : 0,
+              destination: 'cuts' as const,
+            };
+          }),
+          ...prev,
+        ]);
+      }
+      if (newJoined.length > 0) {
+        onChangeJoinedClips((prev) => [...prev, ...newJoined]);
+      }
     },
-    [buildEditableCutsFromPastedItems, onChangeCuts],
+    [onChangeCuts, onChangeJoinedClips, routePastedItemsForSource],
   );
 
   const handleQuickCutNowPasted = useCallback(
@@ -571,8 +877,21 @@ export function CreatePage({
       const sw = src.width ?? 1920;
       const sh = src.height ?? 1080;
 
-      const jobs: CutJobInput[] = valid.map((it, idx) => {
+      const rawNames = valid.map((it, idx) => {
         const cleanClipName = it.name || `${src.name.replace(/\.[^.]+$/, '')}_quick_${idx + 1}`;
+        const firstStart = parseTimestamp(it.segments[0]?.startText ?? '') ?? it.startSeconds;
+        return formatFilenameFromPattern(settings.filenamePattern, {
+          sourceName: src.name,
+          clipName: cleanClipName,
+          index: idx + 1,
+          layout: 'original',
+          mode: 'fast',
+          startSeconds: firstStart,
+        });
+      });
+      const uniqueNames = deduplicateOutputNames(rawNames, existingOutputNames);
+
+      const jobs: CutJobInput[] = valid.map((it, idx) => {
         const parsedSegs = it.segments
           .map((s) => ({
             start: parseTimestamp(s.startText) ?? 0,
@@ -582,33 +901,13 @@ export function CreatePage({
         const finalSegs =
           parsedSegs.length > 0 ? parsedSegs : [{ start: it.startSeconds, end: it.endSeconds }];
 
-        const formattedName = formatFilenameFromPattern(settings.filenamePattern, {
-          sourceName: src.name,
-          clipName: cleanClipName,
-          index: idx + 1,
-          layout: 'original',
-          mode: 'fast',
-          startSeconds: finalSegs[0]?.start ?? it.startSeconds,
-        });
+        const formattedName = uniqueNames[idx];
         return {
           id: nextLocalId('job'),
           sourceId: src.id,
           sourcePath: src.relativePath,
           sourceFile: src.file,
-          sourceProbe: {
-            fileName: src.name,
-            filePath: src.relativePath,
-            sizeBytes: src.sizeBytes,
-            mimeType: 'video/mp4',
-            duration: src.duration ?? 120,
-            width: sw,
-            height: sh,
-            fps: src.fps ?? 30,
-            hasAudio: src.hasAudio ?? true,
-            codec: src.codec,
-            browserPlayable: src.browserPlayable !== false,
-            readable: src.status !== 'unreadable',
-          },
+          sourceProbe: buildSourceProbe(src),
           outputName: formattedName,
           outputPath: outputDirName ? `${outputDirName}/${formattedName}.mp4` : `${formattedName}.mp4`,
           segments: finalSegs,
@@ -638,9 +937,9 @@ export function CreatePage({
       });
 
       setQuickEntries((prev) => [
-        ...jobs.map((job, idx) => ({
+        ...jobs.map((job) => ({
           id: job.id,
-          clipName: valid[idx]?.name || job.outputName,
+          clipName: job.outputName,
           sourceName: src.name,
           startSeconds: job.segments[0]?.start ?? 0,
           endSeconds: job.segments[0]?.end ?? 0,
@@ -651,7 +950,7 @@ export function CreatePage({
 
       onQueueJobs(jobs);
     },
-    [onQueueJobs, outputDirName, settings],
+    [existingOutputNames, onQueueJobs, outputDirName, settings],
   );
 
   // Step 2 inline row Quick Add & Type/Paste batch add
@@ -666,15 +965,58 @@ export function CreatePage({
 
   const handleAddPastedItemsToSource = useCallback(
     (src: SourceVideo, items: TargetCutParseItem[]) => {
-      const added = buildEditableCutsFromPastedItems(src, items);
-      if (added.length === 0) return;
-      onChangeCuts((prev) => [...prev, ...added]);
-      setActiveCutId(added[0].id);
+      const { newCuts, newJoined } = routePastedItemsForSource(src, items);
+      if (newCuts.length > 0) {
+        onChangeCuts((prev) => [...prev, ...newCuts]);
+        setActiveCutId(newCuts[0].id);
+      }
+      if (newJoined.length > 0) {
+        onChangeJoinedClips((prev) => [...prev, ...newJoined]);
+      }
     },
-    [buildEditableCutsFromPastedItems, onChangeCuts],
+    [onChangeCuts, onChangeJoinedClips, routePastedItemsForSource],
   );
 
-  // Keyboard shortcuts active during Step 2 (plus ? anywhere)
+  // Smart generators callback (Remove section multi-range & Split)
+  const handleAddGeneratedCuts = useCallback(
+    (payloads: GeneratedCutPayload[]) => {
+      if (payloads.length === 0) return;
+      const generated: EditableCut[] = payloads.map((p) => ({
+        id: nextLocalId('cut'),
+        name: p.name,
+        sourceVideoId: p.source.id,
+        matchStatus: 'manual',
+        segments: p.segments.map((seg) => ({
+          id: nextLocalId('seg'),
+          startText: formatTimecode(seg.start, true),
+          endText: formatTimecode(seg.end, true),
+        })),
+        mode: batchMode,
+        layout: batchLayout,
+        fitMode: batchFitMode,
+        cropAlign: batchCropAlign,
+        letterboxColor: batchLetterboxColor,
+        resolutionPreset: batchResolution,
+        customWidth: batchCustomWidth,
+        customHeight: batchCustomHeight,
+      }));
+      onChangeCuts((prev) => [...prev, ...generated]);
+      setActiveCutId(generated[0].id);
+    },
+    [
+      batchCropAlign,
+      batchCustomHeight,
+      batchCustomWidth,
+      batchFitMode,
+      batchLayout,
+      batchLetterboxColor,
+      batchMode,
+      batchResolution,
+      onChangeCuts,
+    ],
+  );
+
+  // Keyboard shortcuts active during Step 2 (plus ? anywhere and Ctrl/Cmd+Z undo)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -692,6 +1034,16 @@ export function CreatePage({
       }
 
       if (isEditingText) return;
+
+      // Ctrl/Cmd + Z Undo
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') {
+        if (activeStep === 2 && undoStack.length > 0) {
+          e.preventDefault();
+          handleUndo();
+        }
+        return;
+      }
+
       if (e.metaKey || e.ctrlKey || e.altKey) return;
 
       const key = e.key.toLowerCase();
@@ -716,10 +1068,10 @@ export function CreatePage({
       } else if (key === 'a' || e.key === 'Enter') {
         e.preventDefault();
         handleAddManualCut();
-      } else if (e.key === 'ArrowLeft') {
+      } else if (key === 'ArrowLeft') {
         e.preventDefault();
         nudgePlayhead(e.shiftKey ? -0.1 : -1);
-      } else if (e.key === 'ArrowRight') {
+      } else if (key === 'ArrowRight') {
         e.preventDefault();
         nudgePlayhead(e.shiftKey ? 0.1 : 1);
       } else if (key === 'j') {
@@ -744,17 +1096,20 @@ export function CreatePage({
     handleAddManualCut,
     handleSetEndHere,
     handleSetStartHere,
+    handleUndo,
     nudgePlayhead,
     showShortcuts,
     togglePlayPause,
+    undoStack.length,
   ]);
 
   const handleApplyParsedCuts = (mode: 'append' | 'replace') => {
     if (parsedInput.kind !== 'json' && parsedInput.kind !== 'lines') return;
-    const pool = selectedSources.length > 0 ? selectedSources : sources;
-    const mapped: EditableCut[] = parsedInput.cuts.map((c) => {
+    const pool = matchingSourcePool;
+
+    const mappedCuts: EditableCut[] = parsedInput.cuts.map((c) => {
       if (c.inputHint) {
-        const res = matchInputToSources(c.inputHint, pool);
+        const res = resolveHintAcrossSources(c.inputHint, pool, sources);
         if (res.status === 'matched' && res.matchedSource) {
           return {
             ...c,
@@ -780,9 +1135,26 @@ export function CreatePage({
       };
     });
 
-    onChangeCuts((prev) => (mode === 'replace' ? mapped : [...prev, ...mapped]));
-    if (mapped.length > 0) {
-      setActiveCutId(mapped[0].id);
+    const mappedJoins: JoinedClipDraft[] =
+      parsedInput.kind === 'json' && parsedInput.joinedClips
+        ? parsedInput.joinedClips.map((jc) => resolveJoinedClipDraft(jc, focusedSource))
+        : [];
+
+    if (mode === 'replace') {
+      pushUndoSnapshot('Replace all cuts');
+      onChangeCuts(() => mappedCuts);
+      onChangeJoinedClips(() => mappedJoins);
+    } else {
+      if (mappedCuts.length > 0) {
+        onChangeCuts((prev) => [...prev, ...mappedCuts]);
+      }
+      if (mappedJoins.length > 0) {
+        onChangeJoinedClips((prev) => [...prev, ...mappedJoins]);
+      }
+    }
+
+    if (mappedCuts.length > 0) {
+      setActiveCutId(mappedCuts[0].id);
     }
   };
 
@@ -855,11 +1227,25 @@ export function CreatePage({
     setSrtCutName('');
   };
 
-  // Mutators
+  // Cut Mutators (delete & reorder push to Undo stack)
   const updateCut = (cutId: string, patch: Partial<EditableCut>) => {
     onChangeCuts((prev) =>
       prev.map((c) => (c.id === cutId ? { ...c, ...patch, parseError: undefined } : c)),
     );
+  };
+
+  const moveCut = (cutId: string, direction: -1 | 1) => {
+    const idx = cuts.findIndex((c) => c.id === cutId);
+    if (idx === -1) return;
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= cuts.length) return;
+    pushUndoSnapshot('Reorder cut');
+    onChangeCuts((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, moved);
+      return copy;
+    });
   };
 
   const updateSegment = (
@@ -901,7 +1287,29 @@ export function CreatePage({
     );
   };
 
+  const moveSegmentInCut = (cutId: string, segId: string, direction: -1 | 1) => {
+    const cut = cuts.find((c) => c.id === cutId);
+    if (!cut) return;
+    const idx = cut.segments.findIndex((s) => s.id === segId);
+    if (idx === -1) return;
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= cut.segments.length) return;
+    pushUndoSnapshot('Reorder segment');
+    onChangeCuts((prev) =>
+      prev.map((c) => {
+        if (c.id !== cutId) return c;
+        const segs = [...c.segments];
+        const [moved] = segs.splice(idx, 1);
+        segs.splice(targetIdx, 0, moved);
+        return { ...c, segments: segs };
+      }),
+    );
+  };
+
   const removeSegmentFromCut = (cutId: string, segId: string) => {
+    const cut = cuts.find((c) => c.id === cutId);
+    if (!cut || cut.segments.length <= 1) return;
+    pushUndoSnapshot('Remove segment');
     onChangeCuts((prev) =>
       prev.map((c) =>
         c.id === cutId && c.segments.length > 1
@@ -922,8 +1330,27 @@ export function CreatePage({
   };
 
   const removeCut = (cutId: string) => {
+    const target = cuts.find((c) => c.id === cutId);
+    if (target) {
+      pushUndoSnapshot(`Delete "${target.name}"`);
+    }
     onChangeCuts((prev) => prev.filter((c) => c.id !== cutId));
     setSelectedCutIds((prev) => prev.filter((id) => id !== cutId));
+  };
+
+  const handleDeleteSelectedCuts = () => {
+    if (selectedCutIds.length === 0) return;
+    pushUndoSnapshot(`Delete ${selectedCutIds.length} cuts`);
+    const del = new Set(selectedCutIds);
+    onChangeCuts((prev) => prev.filter((c) => !del.has(c.id)));
+    setSelectedCutIds([]);
+  };
+
+  const handleClearAllCuts = () => {
+    if (cuts.length === 0) return;
+    pushUndoSnapshot('Clear all cuts');
+    onChangeCuts(() => []);
+    setSelectedCutIds([]);
   };
 
   const handleAssignSourceFromPanel = (
@@ -949,6 +1376,182 @@ export function CreatePage({
           matchReason: 'Confirmed manually',
         };
       }),
+    );
+  };
+
+  // JoinedClips Mutators (delete & reorder push to Undo stack)
+  const handleCreateJoinedClip = () => {
+    const defaultSrc1 = selectedSources[0] ?? focusedSource;
+    const defaultSrc2 = selectedSources[1] ?? defaultSrc1;
+    const createPart = (src: SourceVideo | null, offset: number): CutPartDraft => ({
+      id: nextLocalId('part'),
+      sourceVideoId: src?.id ?? '',
+      matchStatus: src ? 'manual' : 'missing',
+      startText: formatTimecode(offset, true),
+      endText: formatTimecode(
+        src?.duration && src.duration > offset + 6 ? offset + 6 : Math.max(offset + 2, 8),
+        true,
+      ),
+      fullVideo: false,
+    });
+
+    const newJoin: JoinedClipDraft = {
+      id: nextLocalId('join'),
+      name: `highlight_${joinedClips.length + 1}`,
+      parts: [createPart(defaultSrc1, 0), createPart(defaultSrc2, defaultSrc2 === defaultSrc1 ? 10 : 0)],
+      mode: batchMode,
+      layout: batchLayout,
+      fitMode: batchFitMode,
+      cropAlign: batchCropAlign,
+      letterboxColor: batchLetterboxColor,
+      resolutionPreset: batchResolution,
+      customWidth: batchCustomWidth,
+      customHeight: batchCustomHeight,
+    };
+    onChangeJoinedClips((prev) => [...prev, newJoin]);
+  };
+
+  const handleUpdateJoinedClipName = (clipId: string, name: string) => {
+    onChangeJoinedClips((prev) => prev.map((j) => (j.id === clipId ? { ...j, name } : j)));
+  };
+
+  const handleUpdateJoinedClipSettings = (clipId: string, patch: Partial<JoinedClipDraft>) => {
+    onChangeJoinedClips((prev) => prev.map((j) => (j.id === clipId ? { ...j, ...patch } : j)));
+  };
+
+  const handleDuplicateJoinedClip = (clipId: string) => {
+    const target = joinedClips.find((j) => j.id === clipId);
+    if (!target) return;
+    const copy: JoinedClipDraft = {
+      ...target,
+      id: nextLocalId('join'),
+      name: `${target.name}_copy`,
+      parts: target.parts.map((p) => ({ ...p, id: nextLocalId('part') })),
+    };
+    onChangeJoinedClips((prev) => [...prev, copy]);
+  };
+
+  const handleRemoveJoinedClip = (clipId: string) => {
+    const target = joinedClips.find((j) => j.id === clipId);
+    if (target) pushUndoSnapshot(`Delete joined clip "${target.name}"`);
+    onChangeJoinedClips((prev) => prev.filter((j) => j.id !== clipId));
+  };
+
+  const handleAddJoinedPart = (clipId: string, fullVideo = false) => {
+    const src = focusedSource ?? selectedSources[0] ?? null;
+    const dur = src?.duration ?? 0;
+    const newPart: CutPartDraft = {
+      id: nextLocalId('part'),
+      sourceVideoId: src?.id ?? '',
+      matchStatus: src ? 'manual' : 'missing',
+      startText: formatTimecode(fullVideo ? 0 : currentTime, true),
+      endText: formatTimecode(
+        fullVideo
+          ? Math.max(1, dur)
+          : dur > 0
+            ? Math.min(dur, currentTime + 5)
+            : currentTime + 5,
+        true,
+      ),
+      fullVideo,
+    };
+    onChangeJoinedClips((prev) =>
+      prev.map((j) => (j.id === clipId ? { ...j, parts: [...j.parts, newPart] } : j)),
+    );
+  };
+
+  const handleUpdateJoinedPart = (
+    clipId: string,
+    partId: string,
+    patch: Partial<JoinedClipDraft['parts'][number]>,
+  ) => {
+    onChangeJoinedClips((prev) =>
+      prev.map((j) =>
+        j.id === clipId
+          ? {
+              ...j,
+              parts: j.parts.map((p) => (p.id === partId ? { ...p, ...patch } : p)),
+            }
+          : j,
+      ),
+    );
+  };
+
+  const handleMoveJoinedPart = (clipId: string, partId: string, direction: -1 | 1) => {
+    const clip = joinedClips.find((j) => j.id === clipId);
+    if (!clip) return;
+    const idx = clip.parts.findIndex((p) => p.id === partId);
+    if (idx === -1) return;
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= clip.parts.length) return;
+    pushUndoSnapshot('Reorder joined part');
+    onChangeJoinedClips((prev) =>
+      prev.map((j) => {
+        if (j.id !== clipId) return j;
+        const parts = [...j.parts];
+        const [moved] = parts.splice(idx, 1);
+        parts.splice(targetIdx, 0, moved);
+        return { ...j, parts };
+      }),
+    );
+  };
+
+  const handleDuplicateJoinedPart = (clipId: string, partId: string) => {
+    onChangeJoinedClips((prev) =>
+      prev.map((j) => {
+        if (j.id !== clipId) return j;
+        const idx = j.parts.findIndex((p) => p.id === partId);
+        if (idx === -1) return j;
+        const copy: CutPartDraft = { ...j.parts[idx], id: nextLocalId('part') };
+        const nextParts = [...j.parts];
+        nextParts.splice(idx + 1, 0, copy);
+        return { ...j, parts: nextParts };
+      }),
+    );
+  };
+
+  const handleRemoveJoinedPart = (clipId: string, partId: string) => {
+    const clip = joinedClips.find((j) => j.id === clipId);
+    if (!clip || clip.parts.length <= 1) return;
+    pushUndoSnapshot('Delete joined part');
+    onChangeJoinedClips((prev) =>
+      prev.map((j) =>
+        j.id === clipId && j.parts.length > 1
+          ? { ...j, parts: j.parts.filter((p) => p.id !== partId) }
+          : j,
+      ),
+    );
+  };
+
+  const handleAssignSourceToJoinedPart = (
+    joinedClipId: string,
+    partId: string,
+    sourceId: string,
+    applyAllSameHint: boolean,
+  ) => {
+    const sampleClip = joinedClips.find((j) => j.id === joinedClipId);
+    const samplePart = sampleClip?.parts.find((p) => p.id === partId);
+    const hintKey = samplePart?.sourceHint?.trim().toLowerCase();
+
+    onChangeJoinedClips((prev) =>
+      prev.map((j) => ({
+        ...j,
+        parts: j.parts.map((p) => {
+          const matches =
+            (j.id === joinedClipId && p.id === partId) ||
+            (applyAllSameHint &&
+              hintKey &&
+              p.sourceHint?.trim().toLowerCase() === hintKey &&
+              (p.matchStatus === 'ambiguous' || p.matchStatus === 'missing'));
+          if (!matches) return p;
+          return {
+            ...p,
+            sourceVideoId: sourceId,
+            matchStatus: 'matched',
+            matchReason: 'Confirmed manually',
+          };
+        }),
+      })),
     );
   };
 
@@ -978,33 +1581,37 @@ export function CreatePage({
   };
 
   // Output step mutators respecting ApplyScope ('all' | 'selected')
-  const applyPatchToCuts = (patch: Partial<EditableCut>) => {
-    if (cuts.length === 0) return;
-    const useSelected = applyScope === 'selected' && selectedCutIds.length > 0;
+  const applyPatchToBatchTargets = (patch: Partial<EditableCut>) => {
+    const useSelected = applyScope === 'selected' && selectedCutIds.length > 0 && outputCombineMode === 'separate';
     const targetSet = new Set(selectedCutIds);
-    onChangeCuts((prev) =>
-      prev.map((c) => (!useSelected || targetSet.has(c.id) ? { ...c, ...patch } : c)),
-    );
+    if (cuts.length > 0) {
+      onChangeCuts((prev) =>
+        prev.map((c) => (!useSelected || targetSet.has(c.id) ? { ...c, ...patch } : c)),
+      );
+    }
+    if (!useSelected && joinedClips.length > 0) {
+      onChangeJoinedClips((prev) => prev.map((jc) => ({ ...jc, ...patch })));
+    }
   };
 
   const handleApplyLayout = (layout: CutLayout) => {
     setBatchLayout(layout);
-    applyPatchToCuts({ layout });
+    applyPatchToBatchTargets({ layout });
   };
 
   const handleApplyFitMode = (fitMode: FitModeSetting) => {
     setBatchFitMode(fitMode);
-    applyPatchToCuts({ fitMode });
+    applyPatchToBatchTargets({ fitMode });
   };
 
   const handleApplyCropAlign = (cropAlign: CropAlign) => {
     setBatchCropAlign(cropAlign);
-    applyPatchToCuts({ cropAlign });
+    applyPatchToBatchTargets({ cropAlign });
   };
 
   const handleApplyLetterboxColor = (letterboxColor: string) => {
     setBatchLetterboxColor(letterboxColor);
-    applyPatchToCuts({ letterboxColor });
+    applyPatchToBatchTargets({ letterboxColor });
   };
 
   const handleApplyResolution = (
@@ -1015,7 +1622,7 @@ export function CreatePage({
     setBatchResolution(resolutionPreset);
     if (customW !== undefined) setBatchCustomWidth(customW);
     if (customH !== undefined) setBatchCustomHeight(customH);
-    applyPatchToCuts({
+    applyPatchToBatchTargets({
       resolutionPreset,
       customWidth: customW ?? batchCustomWidth,
       customHeight: customH ?? batchCustomHeight,
@@ -1024,14 +1631,52 @@ export function CreatePage({
 
   const handleApplyCutMode = (mode: CutModeSetting) => {
     setBatchMode(mode);
-    applyPatchToCuts({ mode });
+    applyPatchToBatchTargets({ mode });
   };
 
-  // Evaluate every cut row (shared across Step 2 & Step 3)
-  const evaluatedOutputs: EvaluatedOutputItem[] = useMemo(() => {
+  const handleQuickFixMixedDims = () => {
+    setBatchLayout('16:9');
+    setBatchResolution('1080p');
+    applyPatchToBatchTargets({ layout: '16:9', resolutionPreset: '1080p' });
+  };
+
+  const handleUpdateMergedReelOverride = (patch: {
+    layout?: CutLayout;
+    fitMode?: FitModeSetting;
+    cropAlign?: CropAlign;
+    letterboxColor?: string;
+    resolutionPreset?: ResolutionPreset;
+    customWidth?: number;
+    customHeight?: number;
+    mode?: CutModeSetting;
+  }) => {
+    if (patch.layout !== undefined) setBatchLayout(patch.layout);
+    if (patch.fitMode !== undefined) setBatchFitMode(patch.fitMode);
+    if (patch.cropAlign !== undefined) setBatchCropAlign(patch.cropAlign);
+    if (patch.letterboxColor !== undefined) setBatchLetterboxColor(patch.letterboxColor);
+    if (patch.resolutionPreset !== undefined) setBatchResolution(patch.resolutionPreset);
+    if (patch.customWidth !== undefined) setBatchCustomWidth(patch.customWidth);
+    if (patch.customHeight !== undefined) setBatchCustomHeight(patch.customHeight);
+    if (patch.mode !== undefined) setBatchMode(patch.mode);
+  };
+
+  // Non-blocking overlap warnings across cuts & joinedClips
+  const overlapReport = useMemo(
+    () => detectRangeOverlaps(cuts, joinedClips, sourceMap),
+    [cuts, joinedClips, sourceMap],
+  );
+
+  // Evaluate regular cut rows (shared across Step 2 & Step 3)
+  const evaluatedCutItems: EvaluatedCutItem[] = useMemo(() => {
     return cuts.map((cut) => {
       const source = cut.sourceVideoId ? (sourceMap.get(cut.sourceVideoId) ?? null) : null;
       const validation = validateEditableCut(cut, source);
+      return { cut, source, validation };
+    });
+  }, [cuts, sourceMap]);
+
+  const evaluatedOutputs: EvaluatedOutputItem[] = useMemo(() => {
+    return evaluatedCutItems.map(({ cut, source, validation }) => {
       const srcW = source?.width ?? 1920;
       const srcH = source?.height ?? 1080;
       const resPreset = cut.resolutionPreset ?? 'highest';
@@ -1069,24 +1714,315 @@ export function CreatePage({
         dims,
       };
     });
-  }, [cuts, sourceMap, settings.fps, batchCustomWidth, batchCustomHeight]);
+  }, [evaluatedCutItems, settings.fps, batchCustomWidth, batchCustomHeight]);
+
+  // Evaluate all JoinedClips
+  const evaluatedJoinedClips: EvaluatedJoinedClipItem[] = useMemo(() => {
+    return joinedClips.map((clip) => ({
+      clip,
+      validation: validateJoinedClip(clip, sourceMap),
+      overlapWarnings: overlapReport.joinedClipWarnings.get(clip.id) ?? [],
+      partOverlapWarnings: overlapReport.partWarnings,
+    }));
+  }, [joinedClips, sourceMap, overlapReport]);
+
+  // Compile unified final outputs (Separate/Merge reel + Joined clips) with deep spec check + auto-numbering
+  const compiledOutputs: CompiledOutputItem[] = useMemo(() => {
+    const rawItems: Array<Omit<CompiledOutputItem, 'resolvedOutputName' | 'autoRenamedFrom'> & { desiredName: string }> = [];
+
+    if (outputCombineMode === 'separate') {
+      evaluatedOutputs.forEach((item, idx) => {
+        const src = item.source;
+        const firstStart = item.validation.parsedSegments[0]?.start ?? 0;
+        const formatted = formatFilenameFromPattern(settings.filenamePattern, {
+          sourceName: src?.name ?? 'video',
+          clipName: item.cut.name,
+          index: idx + 1,
+          layout: item.cut.layout,
+          mode: item.modeResolved,
+          startSeconds: firstStart,
+        });
+        rawItems.push({
+          id: item.cut.id,
+          kind: 'cut',
+          name: item.cut.name,
+          desiredName: formatted,
+          source: src,
+          sourceSummary: src ? src.relativePath : 'Unassigned source',
+          partsCount: item.cut.segments.length,
+          totalDuration: item.validation.totalDuration,
+          valid: item.validation.valid,
+          errors: item.validation.errors,
+          layout: item.cut.layout,
+          fitMode: item.cut.fitMode,
+          cropAlign: item.cut.cropAlign ?? batchCropAlign,
+          letterboxColor: item.cut.letterboxColor ?? batchLetterboxColor,
+          resolutionPreset: item.cut.resolutionPreset ?? 'highest',
+          customWidth: item.cut.customWidth ?? batchCustomWidth,
+          customHeight: item.cut.customHeight ?? batchCustomHeight,
+          mode: item.cut.mode,
+          fitResolved: item.fitResolved,
+          modeResolved: item.modeResolved,
+          dims: item.dims,
+          overlapWarnings: overlapReport.cutWarnings.get(item.cut.id),
+        });
+      });
+    } else if (evaluatedOutputs.length > 0) {
+      // Global 'Merge into one' mode combines all staged cuts in sequence
+      const distinctSources: SourceVideo[] = [];
+      const seenSrc = new Set<string>();
+      const collectedErrors: string[] = [];
+      let totalDuration = 0;
+      let partsCount = 0;
+
+      for (const item of evaluatedOutputs) {
+        if (!item.validation.valid) {
+          collectedErrors.push(`${item.cut.name}: ${item.validation.errors[0]}`);
+        }
+        totalDuration += item.validation.totalDuration;
+        partsCount += item.validation.parsedSegments.length;
+        if (item.source && !seenSrc.has(item.source.id)) {
+          seenSrc.add(item.source.id);
+          distinctSources.push(item.source);
+        }
+      }
+
+      const specInspection = inspectJoinedSpecs(distinctSources);
+      const firstSrc = distinctSources[0] ?? focusedSource;
+      const srcW = firstSrc?.width ?? 1920;
+      const srcH = firstSrc?.height ?? 1080;
+      const dims = resolveTargetDimensions(
+        batchLayout,
+        batchFitMode,
+        srcW,
+        srcH,
+        batchResolution,
+        batchCustomWidth,
+        batchCustomHeight,
+      );
+      const fitDecision = resolveFitMode(
+        batchFitMode,
+        srcW,
+        srcH,
+        dims.width,
+        dims.height,
+        batchLayout,
+      );
+      const baseModeDecision = resolveCutMode(
+        batchMode,
+        batchLayout,
+        settings.fps,
+        batchFitMode,
+        batchResolution,
+      );
+      const forcedExactReason = specInspection.anyMismatch
+        ? `Mixed stream specs: ${specInspection.reasons.join('; ')}`
+        : undefined;
+      const modeResolved = specInspection.anyMismatch ? 'exact' : baseModeDecision.mode;
+      const requiresExplicitRatioAndRes =
+        specInspection.dimensionOrFpsMismatch &&
+        (batchLayout === 'original' || batchResolution === 'highest');
+
+      const reelBaseName = mergedReelName.trim() || 'merged_highlight';
+      const formatted = formatFilenameFromPattern(settings.filenamePattern, {
+        sourceName: firstSrc?.name ?? 'merged',
+        clipName: reelBaseName,
+        index: 1,
+        layout: batchLayout,
+        mode: modeResolved,
+        startSeconds: 0,
+      });
+
+      rawItems.push({
+        id: 'merged_reel',
+        kind: 'merged-reel',
+        name: reelBaseName,
+        desiredName: formatted,
+        source: firstSrc ?? null,
+        sourceSummary:
+          distinctSources.length === 1
+            ? `${distinctSources[0].relativePath} (${partsCount} merged segments)`
+            : `${partsCount} segments across ${distinctSources.length} files`,
+        partsCount,
+        totalDuration,
+        valid: collectedErrors.length === 0 && partsCount > 0,
+        errors: collectedErrors,
+        layout: batchLayout,
+        fitMode: batchFitMode,
+        cropAlign: batchCropAlign,
+        letterboxColor: batchLetterboxColor,
+        resolutionPreset: batchResolution,
+        customWidth: batchCustomWidth,
+        customHeight: batchCustomHeight,
+        mode: batchMode,
+        fitResolved: fitDecision.mode,
+        modeResolved,
+        dims,
+        specInspection,
+        forcedExactReason,
+        requiresExplicitRatioAndRes,
+      });
+    }
+
+    // Joined Clips Composer outputs
+    evaluatedJoinedClips.forEach(({ clip, validation, overlapWarnings }, idx) => {
+      const firstSrc = validation.resolvedSources[0] ?? focusedSource;
+      const srcW = firstSrc?.width ?? 1920;
+      const srcH = firstSrc?.height ?? 1080;
+      const resPreset = clip.resolutionPreset ?? 'highest';
+      const dims = resolveTargetDimensions(
+        clip.layout,
+        clip.fitMode,
+        srcW,
+        srcH,
+        resPreset,
+        clip.customWidth ?? batchCustomWidth,
+        clip.customHeight ?? batchCustomHeight,
+      );
+      const fitDecision = resolveFitMode(
+        clip.fitMode,
+        srcW,
+        srcH,
+        dims.width,
+        dims.height,
+        clip.layout,
+      );
+      const baseModeDecision = resolveCutMode(
+        clip.mode,
+        clip.layout,
+        settings.fps,
+        clip.fitMode,
+        resPreset,
+      );
+      const specInspection = validation.specInspection;
+      const forcedExactReason = specInspection.anyMismatch
+        ? `Mixed stream specs: ${specInspection.reasons.join('; ')}`
+        : undefined;
+      const modeResolved = specInspection.anyMismatch ? 'exact' : baseModeDecision.mode;
+      const requiresExplicitRatioAndRes =
+        specInspection.dimensionOrFpsMismatch &&
+        (clip.layout === 'original' || resPreset === 'highest');
+
+      const formatted = formatFilenameFromPattern(settings.filenamePattern, {
+        sourceName: firstSrc?.name ?? 'joined',
+        clipName: clip.name || `highlight_${idx + 1}`,
+        index: rawItems.length + 1,
+        layout: clip.layout,
+        mode: modeResolved,
+        startSeconds: validation.evaluatedParts[0]?.start ?? 0,
+      });
+
+      const uniqueSrcNames = Array.from(
+        new Set(validation.resolvedSources.map((s) => s.name)),
+      );
+
+      rawItems.push({
+        id: clip.id,
+        kind: 'joined',
+        name: clip.name,
+        desiredName: formatted,
+        source: firstSrc ?? null,
+        sourceSummary:
+          uniqueSrcNames.length > 0
+            ? `${clip.parts.length} parts from ${uniqueSrcNames.join(', ')}`
+            : `${clip.parts.length} parts`,
+        partsCount: clip.parts.length,
+        totalDuration: validation.totalDuration,
+        valid: validation.valid,
+        errors: validation.errors,
+        layout: clip.layout,
+        fitMode: clip.fitMode,
+        cropAlign: clip.cropAlign ?? batchCropAlign,
+        letterboxColor: clip.letterboxColor ?? batchLetterboxColor,
+        resolutionPreset: resPreset,
+        customWidth: clip.customWidth ?? batchCustomWidth,
+        customHeight: clip.customHeight ?? batchCustomHeight,
+        mode: clip.mode,
+        fitResolved: fitDecision.mode,
+        modeResolved,
+        dims,
+        specInspection,
+        forcedExactReason,
+        requiresExplicitRatioAndRes,
+        overlapWarnings,
+      });
+    });
+
+    const uniqueNames = deduplicateOutputNames(
+      rawItems.map((r) => r.desiredName),
+      existingOutputNames,
+    );
+
+    return rawItems.map((r, i) => {
+      const resolvedOutputName = uniqueNames[i];
+      const { desiredName, ...rest } = r;
+      const autoRenamedFrom =
+        resolvedOutputName.toLowerCase() !== desiredName.toLowerCase()
+          ? desiredName
+          : undefined;
+      return {
+        ...rest,
+        resolvedOutputName,
+        autoRenamedFrom,
+      };
+    });
+  }, [
+    outputCombineMode,
+    evaluatedOutputs,
+    evaluatedJoinedClips,
+    settings.filenamePattern,
+    settings.fps,
+    batchCropAlign,
+    batchLetterboxColor,
+    batchCustomWidth,
+    batchCustomHeight,
+    batchLayout,
+    batchFitMode,
+    batchResolution,
+    batchMode,
+    mergedReelName,
+    focusedSource,
+    existingOutputNames,
+    overlapReport.cutWarnings,
+  ]);
 
   const blockedRows = useMemo(
     () => evaluatedOutputs.filter((e) => !e.validation.valid),
     [evaluatedOutputs],
   );
+  const blockedJoins = useMemo(
+    () => evaluatedJoinedClips.filter((j) => !j.validation.valid),
+    [evaluatedJoinedClips],
+  );
+  const blockedTotalCount = blockedRows.length + blockedJoins.length;
 
   const blockedSummary = useMemo(() => {
-    if (blockedRows.length === 0) return null;
+    const dimFpsBlocked = compiledOutputs.filter((o) => o.requiresExplicitRatioAndRes);
+    if (blockedTotalCount === 0 && dimFpsBlocked.length === 0) return null;
+
+    if (blockedTotalCount === 0 && dimFpsBlocked.length > 0) {
+      return `Mixed frame sizes or FPS: pick an explicit Aspect Ratio (not Original) and fixed Resolution`;
+    }
+
     let missingSrc = 0;
     let unreadableSrc = 0;
     let badRange = 0;
     let pastDuration = 0;
     let other = 0;
 
-    for (const row of blockedRows) {
-      const joined = row.validation.errors.join(' ');
-      if (joined.includes('Ambiguous') || joined.includes('Missing') || joined.includes('No source')) {
+    const allErrs = [
+      ...blockedRows.map((r) => r.validation.errors.join(' ')),
+      ...blockedJoins.map((j) => j.validation.errors.join(' ')),
+    ];
+
+    for (const joined of allErrs) {
+      if (
+        joined.includes('Multiple files') ||
+        joined.includes('Ambiguous') ||
+        joined.includes('Missing') ||
+        joined.includes('No source') ||
+        joined.includes('Choose a source')
+      ) {
         missingSrc++;
       } else if (joined.includes('unreadable')) {
         unreadableSrc++;
@@ -1104,12 +2040,17 @@ export function CreatePage({
     if (unreadableSrc > 0) parts.push(`${unreadableSrc} unreadable source`);
     if (pastDuration > 0) parts.push(`${pastDuration} past video length`);
     if (badRange > 0) parts.push(`${badRange} invalid start/end`);
+    if (dimFpsBlocked.length > 0) parts.push('set ratio & resolution for mixed specs');
     if (other > 0) parts.push(`${other} formatting`);
 
-    return `${blockedRows.length} ${blockedRows.length === 1 ? 'cut' : 'cuts'} blocked: ${parts.join(', ')}`;
-  }, [blockedRows]);
+    return `${blockedTotalCount + dimFpsBlocked.length} ${
+      blockedTotalCount + dimFpsBlocked.length === 1 ? 'item' : 'items'
+    } blocked: ${parts.join(', ')}`;
+  }, [blockedJoins, blockedRows, blockedTotalCount, compiledOutputs]);
 
-  const canQueueAll = cuts.length > 0 && blockedRows.length === 0;
+  const canQueueAll =
+    compiledOutputs.length > 0 &&
+    compiledOutputs.every((o) => o.valid && !o.requiresExplicitRatioAndRes);
 
   // Dynamic Summary & Step 3 Header Status
   const defaultPreviewDims = useMemo(
@@ -1148,24 +2089,19 @@ export function CreatePage({
   );
 
   const batchSummaryLine = useMemo(() => {
-    if (evaluatedOutputs.length === 0) {
+    if (compiledOutputs.length === 0) {
       const ratioStr = batchLayout === 'original' ? 'Original' : batchLayout;
-      return `0 clips · ${ratioStr}, ${formatFitLabel(batchFitMode, defaultFitResolved.mode)}, ${defaultPreviewDims.width}×${defaultPreviewDims.height}, ${batchMode}`;
+      return `0 outputs · ${ratioStr}, ${formatFitLabel(batchFitMode, defaultFitResolved.mode)}, ${defaultPreviewDims.width}×${defaultPreviewDims.height}, ${batchMode}`;
     }
-    const distinctFiles = new Set(
-      evaluatedOutputs.map((e) => e.source?.id).filter((id): id is string => Boolean(id)),
-    ).size;
     const ratios = Array.from(
-      new Set(
-        evaluatedOutputs.map((e) => (e.cut.layout === 'original' ? 'Original' : e.cut.layout)),
-      ),
+      new Set(compiledOutputs.map((e) => (e.layout === 'original' ? 'Original' : e.layout))),
     );
-    const fits = Array.from(new Set(evaluatedOutputs.map((e) => e.fitResolved)));
+    const fits = Array.from(new Set(compiledOutputs.map((e) => e.fitResolved)));
     const dimsSet = Array.from(
-      new Set(evaluatedOutputs.map((e) => `${e.dims.width}×${e.dims.height}`)),
+      new Set(compiledOutputs.map((e) => `${e.dims.width}×${e.dims.height}`)),
     );
     const modes = Array.from(
-      new Set(evaluatedOutputs.map((e) => (e.modeResolved === 'fast' ? 'Fast' : 'Exact'))),
+      new Set(compiledOutputs.map((e) => (e.modeResolved === 'fast' ? 'Fast' : 'Exact'))),
     );
 
     const ratioText = ratios.length === 1 ? ratios[0] : `${ratios.length} ratios`;
@@ -1173,10 +2109,10 @@ export function CreatePage({
     const dimText = dimsSet.length === 1 ? dimsSet[0] : 'mixed res';
     const modeText = modes.length === 1 ? modes[0] : 'mixed Fast/Exact';
 
-    return `${evaluatedOutputs.length} ${evaluatedOutputs.length === 1 ? 'clip' : 'clips'} from ${distinctFiles} ${
-      distinctFiles === 1 ? 'file' : 'files'
+    return `${compiledOutputs.length} ${
+      compiledOutputs.length === 1 ? 'output' : 'outputs'
     }, ${ratioText}, ${fitText}, ${dimText}, ${modeText}`;
-  }, [evaluatedOutputs, batchLayout, batchFitMode, batchMode, defaultFitResolved.mode, defaultPreviewDims]);
+  }, [compiledOutputs, batchLayout, batchFitMode, batchMode, defaultFitResolved.mode, defaultPreviewDims]);
 
   // Step live status subtitles
   const step1Status =
@@ -1185,11 +2121,15 @@ export function CreatePage({
       : `${selectedSources.length.toLocaleString()} ${selectedSources.length === 1 ? 'video' : 'videos'} selected`;
 
   const step2Status =
-    cuts.length === 0
+    cuts.length === 0 && joinedClips.length === 0
       ? 'No cuts staged'
-      : blockedRows.length > 0
-        ? `${cuts.length} ${cuts.length === 1 ? 'cut' : 'cuts'}, ${blockedRows.length} blocked`
-        : `${cuts.length} ${cuts.length === 1 ? 'cut' : 'cuts'} ready`;
+      : blockedTotalCount > 0
+        ? `${cuts.length} cuts${joinedClips.length > 0 ? `, ${joinedClips.length} joins` : ''} · ${blockedTotalCount} blocked`
+        : outputCombineMode === 'merge'
+          ? `Merge (${cuts.length} cuts)${joinedClips.length > 0 ? ` + ${joinedClips.length} joins` : ''}`
+          : `${cuts.length} ${cuts.length === 1 ? 'cut' : 'cuts'}${
+              joinedClips.length > 0 ? ` + ${joinedClips.length} joined` : ''
+            }`;
 
   const step3Status = `${
     batchLayout === 'original' ? 'Original' : batchLayout
@@ -1245,87 +2185,176 @@ export function CreatePage({
   const handleAddToQueue = () => {
     if (!canQueueAll) return;
 
-    const sortedBySource = [...evaluatedOutputs].sort((a, b) =>
-      a.cut.sourceVideoId.localeCompare(b.cut.sourceVideoId),
-    );
+    const jobs: CutJobInput[] = [];
 
-    const jobs: CutJobInput[] = sortedBySource.map((item, idx) => {
-      const src = item.source!;
-      const srcW = src.width ?? 1920;
-      const srcH = src.height ?? 1080;
-      const cropAlign = item.cut.cropAlign ?? 'center';
-      const letterboxColor = item.cut.letterboxColor ?? '#000000';
-      const resPreset = item.cut.resolutionPreset ?? 'highest';
+    for (const item of compiledOutputs) {
       const filterGraph = buildVideoFilterGraph({
-        sourceW: srcW,
-        sourceH: srcH,
+        sourceW: item.source?.width ?? 1920,
+        sourceH: item.source?.height ?? 1080,
         targetW: item.dims.width,
         targetH: item.dims.height,
         fitMode: item.fitResolved,
-        cropAlign,
-        letterboxColor,
+        cropAlign: item.cropAlign,
+        letterboxColor: item.letterboxColor,
       });
 
-      const firstStart = item.validation.parsedSegments[0]?.start ?? 0;
-      const formattedName = formatFilenameFromPattern(settings.filenamePattern, {
-        sourceName: src.name,
-        clipName: item.cut.name,
-        index: idx + 1,
-        layout: item.cut.layout,
-        mode: item.modeResolved,
-        startSeconds: firstStart,
-      });
-
-      return {
-        id: nextLocalId('job'),
-        sourceId: src.id,
-        sourcePath: src.relativePath,
-        sourceFile: src.file,
-        sourceProbe: {
-          fileName: src.name,
-          filePath: src.relativePath,
-          sizeBytes: src.sizeBytes,
-          mimeType: 'video/mp4',
-          duration: src.duration ?? 120,
-          width: srcW,
-          height: srcH,
-          fps: src.fps ?? 30,
-          hasAudio: src.hasAudio ?? true,
-          codec: src.codec,
-          browserPlayable: src.browserPlayable !== false,
-          readable: src.status !== 'unreadable',
-        },
-        outputName: formattedName,
-        outputPath: outputDirName ? `${outputDirName}/${formattedName}.mp4` : `${formattedName}.mp4`,
-        segments: item.validation.parsedSegments,
-        mode: item.modeResolved,
-        requestedMode: item.cut.mode,
-        layout: item.cut.layout,
-        fitMode: item.cut.fitMode,
-        cropAlign,
-        letterboxColor,
-        resolution: {
-          preset: resPreset,
-          width: item.dims.width,
-          height: item.dims.height,
-          customWidth: resPreset === 'custom' ? (item.cut.customWidth ?? batchCustomWidth) : undefined,
-          customHeight: resPreset === 'custom' ? (item.cut.customHeight ?? batchCustomHeight) : undefined,
-          upscaled: item.dims.upscaled,
-        },
-        filterGraph,
-        videoOptions: {
-          crf: settings.crf,
-          preset: settings.encoderPreset,
-          fps: settings.fps,
-        },
-        audioOptions: {
-          mode: settings.audioMode,
-          bitrate: settings.audioBitrate,
-        },
-        metadata: item.cut.metadata,
+      const resSpec = {
+        preset: item.resolutionPreset,
+        width: item.dims.width,
+        height: item.dims.height,
+        customWidth:
+          item.resolutionPreset === 'custom'
+            ? (item.customWidth ?? batchCustomWidth)
+            : undefined,
+        customHeight:
+          item.resolutionPreset === 'custom'
+            ? (item.customHeight ?? batchCustomHeight)
+            : undefined,
+        upscaled: item.dims.upscaled,
       };
-    });
 
+      if (item.kind === 'cut') {
+        const cutEval = evaluatedOutputs.find((e) => e.cut.id === item.id);
+        if (!cutEval || !cutEval.source) continue;
+        const src = cutEval.source;
+        jobs.push({
+          id: nextLocalId('job'),
+          sourceId: src.id,
+          sourcePath: src.relativePath,
+          sourceFile: src.file,
+          sourceProbe: buildSourceProbe(src),
+          outputName: item.resolvedOutputName,
+          outputPath: outputDirName
+            ? `${outputDirName}/${item.resolvedOutputName}.mp4`
+            : `${item.resolvedOutputName}.mp4`,
+          segments: cutEval.validation.parsedSegments,
+          mode: item.modeResolved,
+          requestedMode: item.mode,
+          forcedExactReason: item.forcedExactReason,
+          layout: item.layout,
+          fitMode: item.fitMode,
+          cropAlign: item.cropAlign,
+          letterboxColor: item.letterboxColor,
+          resolution: resSpec,
+          filterGraph,
+          videoOptions: {
+            crf: settings.crf,
+            preset: settings.encoderPreset,
+            fps: settings.fps,
+          },
+          audioOptions: {
+            mode: settings.audioMode,
+            bitrate: settings.audioBitrate,
+          },
+          metadata: cutEval.cut.metadata,
+        });
+      } else if (item.kind === 'merged-reel') {
+        const parts: CutPartSpec[] = [];
+        for (const cutEval of evaluatedOutputs) {
+          if (!cutEval.source) continue;
+          const src = cutEval.source;
+          for (const seg of cutEval.validation.parsedSegments) {
+            parts.push({
+              sourceId: src.id,
+              sourcePath: src.relativePath,
+              sourceFile: src.file,
+              sourceProbe: buildSourceProbe(src),
+              start: seg.start,
+              end: seg.end,
+            });
+          }
+        }
+        const primary = parts[0];
+        if (!primary) continue;
+        jobs.push({
+          id: nextLocalId('job'),
+          sourceId: primary.sourceId,
+          sourcePath:
+            parts.length > 1 ? `${primary.sourcePath} (+${parts.length - 1})` : primary.sourcePath,
+          sourceFile: primary.sourceFile,
+          sourceProbe: primary.sourceProbe,
+          outputName: item.resolvedOutputName,
+          outputPath: outputDirName
+            ? `${outputDirName}/${item.resolvedOutputName}.mp4`
+            : `${item.resolvedOutputName}.mp4`,
+          segments: parts.map((p) => ({ start: p.start, end: p.end })),
+          parts,
+          mode: item.modeResolved,
+          requestedMode: item.mode,
+          forcedExactReason: item.forcedExactReason,
+          layout: item.layout,
+          fitMode: item.fitMode,
+          cropAlign: item.cropAlign,
+          letterboxColor: item.letterboxColor,
+          resolution: resSpec,
+          filterGraph,
+          videoOptions: {
+            crf: settings.crf,
+            preset: settings.encoderPreset,
+            fps: settings.fps,
+          },
+          audioOptions: {
+            mode: settings.audioMode,
+            bitrate: settings.audioBitrate,
+          },
+        });
+      } else if (item.kind === 'joined') {
+        const joinedEval = evaluatedJoinedClips.find((j) => j.clip.id === item.id);
+        if (!joinedEval) continue;
+        const parts: CutPartSpec[] = [];
+        for (const ep of joinedEval.validation.evaluatedParts) {
+          if (!ep.source) continue;
+          parts.push({
+            sourceId: ep.source.id,
+            sourcePath: ep.source.relativePath,
+            sourceFile: ep.source.file,
+            sourceProbe: buildSourceProbe(ep.source),
+            start: ep.start,
+            end: ep.end,
+          });
+        }
+        const primary = parts[0];
+        if (!primary) continue;
+        jobs.push({
+          id: nextLocalId('job'),
+          sourceId: primary.sourceId,
+          sourcePath:
+            parts.length > 1 ? `${primary.sourcePath} (+${parts.length - 1})` : primary.sourcePath,
+          sourceFile: primary.sourceFile,
+          sourceProbe: primary.sourceProbe,
+          outputName: item.resolvedOutputName,
+          outputPath: outputDirName
+            ? `${outputDirName}/${item.resolvedOutputName}.mp4`
+            : `${item.resolvedOutputName}.mp4`,
+          segments: parts.map((p) => ({ start: p.start, end: p.end })),
+          parts,
+          mode: item.modeResolved,
+          requestedMode: item.mode,
+          forcedExactReason: item.forcedExactReason,
+          layout: item.layout,
+          fitMode: item.fitMode,
+          cropAlign: item.cropAlign,
+          letterboxColor: item.letterboxColor,
+          resolution: resSpec,
+          filterGraph,
+          videoOptions: {
+            crf: settings.crf,
+            preset: settings.encoderPreset,
+            fps: settings.fps,
+          },
+          audioOptions: {
+            mode: settings.audioMode,
+            bitrate: settings.audioBitrate,
+          },
+          metadata: joinedEval.clip.metadata,
+        });
+      }
+    }
+
+    if (jobs.length === 0) return;
+
+    // Sort standalone single-source jobs first so open handles stay grouped
+    jobs.sort((a, b) => a.sourceId.localeCompare(b.sourceId));
     onQueueJobs(jobs);
   };
 
@@ -1340,7 +2369,7 @@ export function CreatePage({
       num: 2,
       title: 'Cuts',
       status: step2Status,
-      completed: cuts.length > 0 && blockedRows.length === 0 && activeStep > 2,
+      completed: (cuts.length > 0 || joinedClips.length > 0) && blockedTotalCount === 0 && activeStep > 2,
     },
     {
       num: 3,
@@ -1409,11 +2438,12 @@ export function CreatePage({
               <dl className="mt-3 space-y-2 text-xs">
                 {[
                   ['Play / Pause', 'Space or K'],
-                  ['Set start here', 'I or ['],
-                  ['Set end here', 'O or ]'],
+                  ['Mark In', 'I or ['],
+                  ['Mark Out', 'O or ]'],
                   ['Add cut', 'A or Enter'],
                   ['Nudge ±1s', '← / → or J / L'],
                   ['Nudge ±0.1s', ', / . or Shift + ← / →'],
+                  ['Undo delete / reorder', 'Ctrl / Cmd + Z'],
                   ['Exit text box', 'Esc'],
                 ].map(([label, keys]) => (
                   <div key={label} className="flex items-center justify-between gap-2">
@@ -1545,30 +2575,46 @@ export function CreatePage({
           onSrtCutNameChange={setSrtCutName}
           onAddCutFromSrt={handleAddCutFromSrt}
           exampleJson={EXAMPLE_BATCH_JSON}
+          exampleJoinJson={EXAMPLE_JOIN_JSON}
           exampleLines={EXAMPLE_LINES}
           exampleSrt={EXAMPLE_SRT}
           cuts={cuts}
-          evaluatedCuts={evaluatedOutputs}
-          blockedCount={blockedRows.length}
+          evaluatedCuts={evaluatedCutItems}
+          cutOverlapWarnings={overlapReport.cutWarnings}
+          outputCombineMode={outputCombineMode}
+          onChangeOutputCombineMode={onChangeOutputCombineMode}
+          mergedReelName={mergedReelName}
+          onChangeMergedReelName={onChangeMergedReelName}
+          canUndo={undoStack.length > 0}
+          undoLabel={undoStack.length > 0 ? undoStack[undoStack.length - 1].label : null}
+          onUndo={handleUndo}
+          onAddGeneratedCuts={handleAddGeneratedCuts}
+          joinedClips={evaluatedJoinedClips}
+          onCreateJoinedClip={handleCreateJoinedClip}
+          onUpdateJoinedClipName={handleUpdateJoinedClipName}
+          onDuplicateJoinedClip={handleDuplicateJoinedClip}
+          onRemoveJoinedClip={handleRemoveJoinedClip}
+          onAddJoinedPart={handleAddJoinedPart}
+          onUpdateJoinedPart={handleUpdateJoinedPart}
+          onMoveJoinedPart={handleMoveJoinedPart}
+          onDuplicateJoinedPart={handleDuplicateJoinedPart}
+          onRemoveJoinedPart={handleRemoveJoinedPart}
+          onAssignSourceToJoinedPart={handleAssignSourceToJoinedPart}
+          blockedCount={blockedTotalCount}
           blockedSummary={blockedSummary}
           selectedCutIds={selectedCutIds}
           activeCutId={activeCutId}
           onToggleCutSelection={toggleCutSelection}
           onSelectAllFilteredCuts={(ids) => setSelectedCutIds(ids)}
           onClearCutSelection={() => setSelectedCutIds([])}
-          onDeleteSelectedCuts={() => {
-            const del = new Set(selectedCutIds);
-            onChangeCuts((prev) => prev.filter((c) => !del.has(c.id)));
-            setSelectedCutIds([]);
-          }}
-          onClearAllCuts={() => {
-            onChangeCuts(() => []);
-            setSelectedCutIds([]);
-          }}
+          onDeleteSelectedCuts={handleDeleteSelectedCuts}
+          onClearAllCuts={handleClearAllCuts}
           onClickCutRow={handleClickCutRow}
           onUpdateCut={updateCut}
+          onMoveCut={moveCut}
           onUpdateSegment={updateSegment}
           onAddSegmentToCut={addSegmentToCut}
+          onMoveSegmentInCut={moveSegmentInCut}
           onRemoveSegmentFromCut={removeSegmentFromCut}
           onDuplicateCut={duplicateCut}
           onRemoveCut={removeCut}
@@ -1580,8 +2626,8 @@ export function CreatePage({
 
       {activeStep === 3 && (
         <StepOutput
-          cuts={cuts}
-          evaluatedOutputs={evaluatedOutputs}
+          compiledOutputs={compiledOutputs}
+          outputCombineMode={outputCombineMode}
           selectedCutIds={selectedCutIds}
           onToggleCutSelection={toggleCutSelection}
           applyScope={applyScope}
@@ -1595,13 +2641,17 @@ export function CreatePage({
           batchCustomHeight={batchCustomHeight}
           batchMode={batchMode}
           fpsSetting={settings.fps}
+          overlapWarningCount={overlapReport.totalWarningCount}
           onApplyLayout={handleApplyLayout}
           onApplyFitMode={handleApplyFitMode}
           onApplyCropAlign={handleApplyCropAlign}
           onApplyLetterboxColor={handleApplyLetterboxColor}
           onApplyResolution={handleApplyResolution}
           onApplyCutMode={handleApplyCutMode}
+          onQuickFixMixedDims={handleQuickFixMixedDims}
           onUpdateCutOverride={updateCut}
+          onUpdateJoinedOverride={handleUpdateJoinedClipSettings}
+          onUpdateMergedReelOverride={handleUpdateMergedReelOverride}
           previewContext={previewContext}
           finishedClip={finishedClip}
           onDismissFinishedClip={onDismissFinishedClip}

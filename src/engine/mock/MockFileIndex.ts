@@ -33,14 +33,24 @@ const TOPIC_PREFIXES = [
   'customer_story',
 ];
 
-const RESOLUTIONS: Array<[number, number, string, number]> = [
-  [1920, 1080, 'h264', 30],
-  [3840, 2160, 'hevc', 60],
-  [1920, 1080, 'h264', 60],
-  [2560, 1440, 'h264', 30],
-  [1080, 1920, 'h264', 30],
-  [1280, 720, 'h264', 30],
-  [3840, 2160, 'prores', 24],
+const RESOLUTIONS: Array<{
+  w: number;
+  h: number;
+  codec: string;
+  fps: number;
+  pixelFormat: string;
+  rotation: 0 | 90 | 180 | 270;
+  audioCodec: string;
+  audioSampleRate: number;
+  audioChannels: number;
+}> = [
+  { w: 1920, h: 1080, codec: 'h264', fps: 30, pixelFormat: 'yuv420p', rotation: 0, audioCodec: 'aac', audioSampleRate: 48000, audioChannels: 2 },
+  { w: 3840, h: 2160, codec: 'hevc', fps: 60, pixelFormat: 'yuv420p10le', rotation: 0, audioCodec: 'aac', audioSampleRate: 48000, audioChannels: 2 },
+  { w: 1920, h: 1080, codec: 'h264', fps: 60, pixelFormat: 'yuv420p', rotation: 0, audioCodec: 'aac', audioSampleRate: 44100, audioChannels: 2 },
+  { w: 2560, h: 1440, codec: 'h264', fps: 30, pixelFormat: 'yuv420p', rotation: 0, audioCodec: 'opus', audioSampleRate: 48000, audioChannels: 2 },
+  { w: 1080, h: 1920, codec: 'h264', fps: 30, pixelFormat: 'yuv420p', rotation: 90, audioCodec: 'aac', audioSampleRate: 48000, audioChannels: 1 },
+  { w: 1280, h: 720, codec: 'h264', fps: 30, pixelFormat: 'yuv420p', rotation: 0, audioCodec: 'aac', audioSampleRate: 44100, audioChannels: 2 },
+  { w: 3840, h: 2160, codec: 'prores', fps: 24, pixelFormat: 'yuv422p10le', rotation: 0, audioCodec: 'pcm_s16le', audioSampleRate: 48000, audioChannels: 2 },
 ];
 
 const EXTENSIONS = ['.mp4', '.mov', '.mkv', '.mp4', '.mp4'];
@@ -275,7 +285,12 @@ export class MockFileIndex implements FileIndex {
                   height: meta.height,
                   fps: 30,
                   codec: 'h264',
+                  pixelFormat: 'yuv420p',
+                  rotation: 0,
                   hasAudio: true,
+                  audioCodec: 'aac',
+                  audioSampleRate: 48000,
+                  audioChannels: 2,
                   browserPlayable: true,
                   thumbnailUrl:
                     thumb ||
@@ -293,16 +308,21 @@ export class MockFileIndex implements FileIndex {
                 onItemUpdate(item.id, {
                   status: 'ready',
                   duration: 94.5,
-                  width: fallbackRes[0],
-                  height: fallbackRes[1],
-                  fps: fallbackRes[3],
-                  codec: fallbackRes[2],
+                  width: fallbackRes.w,
+                  height: fallbackRes.h,
+                  fps: fallbackRes.fps,
+                  codec: fallbackRes.codec,
+                  pixelFormat: fallbackRes.pixelFormat,
+                  rotation: fallbackRes.rotation,
                   hasAudio: true,
+                  audioCodec: fallbackRes.audioCodec,
+                  audioSampleRate: fallbackRes.audioSampleRate,
+                  audioChannels: fallbackRes.audioChannels,
                   browserPlayable: false,
                   thumbnailUrl: buildMockSvgThumbnail(
                     item.name,
-                    fallbackRes[0],
-                    fallbackRes[1],
+                    fallbackRes.w,
+                    fallbackRes.h,
                     item.previewHue ?? 24,
                     false,
                   ),
@@ -340,18 +360,27 @@ export class MockFileIndex implements FileIndex {
             });
           } else {
             const hash = Array.from(item.name).reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-            const [w, h, codec, fps] = RESOLUTIONS[hash % RESOLUTIONS.length];
-            const duration = 28 + ((hash * 17) % 1420) + ((hash % 9) * 0.1);
+            const spec = RESOLUTIONS[hash % RESOLUTIONS.length];
+            const isLongWorkshop = item.name === 'workshop_highlight_reel.mp4';
+            const duration = isLongWorkshop
+              ? 41425.5
+              : 28 + ((hash * 17) % 1420) + ((hash % 9) * 0.1);
+            const hasAudio = hash % 11 !== 0;
             onItemUpdate(item.id, {
               status: 'ready',
               duration: Number(duration.toFixed(2)),
-              width: w,
-              height: h,
-              fps,
-              codec,
-              hasAudio: hash % 11 !== 0,
+              width: spec.w,
+              height: spec.h,
+              fps: spec.fps,
+              codec: spec.codec,
+              pixelFormat: spec.pixelFormat,
+              rotation: spec.rotation,
+              hasAudio,
+              audioCodec: hasAudio ? spec.audioCodec : undefined,
+              audioSampleRate: hasAudio ? spec.audioSampleRate : undefined,
+              audioChannels: hasAudio ? spec.audioChannels : undefined,
               browserPlayable: false,
-              thumbnailUrl: buildMockSvgThumbnail(item.name, w, h, item.previewHue ?? 25, false),
+              thumbnailUrl: buildMockSvgThumbnail(item.name, spec.w, spec.h, item.previewHue ?? 25, false),
             });
           }
         }

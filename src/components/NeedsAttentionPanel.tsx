@@ -1,20 +1,42 @@
 import { AlertTriangle, Check, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { SourceVideo } from '../types/app';
-import { EditableCut } from '../utils/cutsParser';
+import { EditableCut, JoinedClipDraft } from '../utils/cutsParser';
 import { matchInputToSources } from '../utils/sourceMatcher';
 import Select from './Select';
 
 interface NeedsAttentionPanelProps {
   cuts: EditableCut[];
+  joinedClips?: JoinedClipDraft[];
   sources: SourceVideo[];
   onAssignSourceToCut: (cutId: string, sourceId: string, applyToSameInputHint: boolean) => void;
+  onAssignSourceToJoinedPart?: (
+    joinedClipId: string,
+    partId: string,
+    sourceId: string,
+    applyToSameInputHint: boolean,
+  ) => void;
+}
+
+interface GroupedIssue {
+  key: string;
+  inputHint: string;
+  status: 'ambiguous' | 'missing';
+  reason: string;
+  cutCount: number;
+  partCount: number;
+  sampleCutId?: string;
+  sampleJoinedClipId?: string;
+  samplePartId?: string;
+  candidates: SourceVideo[];
 }
 
 export function NeedsAttentionPanel({
   cuts,
+  joinedClips = [],
   sources,
   onAssignSourceToCut,
+  onAssignSourceToJoinedPart,
 }: NeedsAttentionPanelProps) {
   const [applyAllSameHint, setApplyAllSameHint] = useState(true);
   const [quickFilter, setQuickFilter] = useState('');
@@ -25,26 +47,32 @@ export function NeedsAttentionPanel({
     [cuts],
   );
 
-  // Group by inputHint so 50 cuts with the same typo resolve in 1 click
-  const groupedIssues = useMemo(() => {
-    const groups = new Map<
-      string,
-      {
-        key: string;
-        inputHint: string;
-        status: 'ambiguous' | 'missing';
-        reason: string;
-        cutIds: string[];
-        sampleCutId: string;
-        candidates: SourceVideo[];
+  const unresolvedParts = useMemo(() => {
+    const items: Array<{
+      joinedClipId: string;
+      joinedClipName: string;
+      part: JoinedClipDraft['parts'][number];
+    }> = [];
+    for (const jc of joinedClips) {
+      for (const p of jc.parts) {
+        if (p.matchStatus === 'ambiguous' || p.matchStatus === 'missing') {
+          items.push({ joinedClipId: jc.id, joinedClipName: jc.name, part: p });
+        }
       }
-    >();
+    }
+    return items;
+  }, [joinedClips]);
+
+  // Group by inputHint/sourceHint so 50 cuts/parts with the same filename/typo resolve in 1 click
+  const groupedIssues = useMemo(() => {
+    const groups = new Map<string, GroupedIssue>();
 
     for (const cut of unresolvedCuts) {
       const hint = (cut.inputHint || '(no input specified)').trim();
       const existing = groups.get(hint);
       if (existing) {
-        existing.cutIds.push(cut.id);
+        existing.cutCount += 1;
+        if (!existing.sampleCutId) existing.sampleCutId = cut.id;
       } else {
         const evaluated = matchInputToSources(cut.inputHint, sources);
         groups.set(hint, {
@@ -52,15 +80,42 @@ export function NeedsAttentionPanel({
           inputHint: hint,
           status: cut.matchStatus === 'ambiguous' ? 'ambiguous' : 'missing',
           reason: cut.matchReason || evaluated.reason,
-          cutIds: [cut.id],
+          cutCount: 1,
+          partCount: 0,
           sampleCutId: cut.id,
           candidates: evaluated.candidates,
         });
       }
     }
 
+    for (const entry of unresolvedParts) {
+      const { part, joinedClipId } = entry;
+      const hint = (part.sourceHint || '(no source specified)').trim();
+      const existing = groups.get(hint);
+      if (existing) {
+        existing.partCount += 1;
+        if (!existing.samplePartId) {
+          existing.sampleJoinedClipId = joinedClipId;
+          existing.samplePartId = part.id;
+        }
+      } else {
+        const evaluated = matchInputToSources(part.sourceHint, sources);
+        groups.set(hint, {
+          key: hint,
+          inputHint: hint,
+          status: part.matchStatus === 'ambiguous' ? 'ambiguous' : 'missing',
+          reason: part.matchReason || evaluated.reason,
+          cutCount: 0,
+          partCount: 1,
+          sampleJoinedClipId: joinedClipId,
+          samplePartId: part.id,
+          candidates: evaluated.candidates,
+        });
+      }
+    }
+
     return Array.from(groups.values());
-  }, [unresolvedCuts, sources]);
+  }, [unresolvedCuts, unresolvedParts, sources]);
 
   const searchableSources = useMemo(() => {
     const q = quickFilter.trim().toLowerCase();
@@ -74,7 +129,22 @@ export function NeedsAttentionPanel({
       .slice(0, 40);
   }, [sources, quickFilter]);
 
+  const totalUnresolved = unresolvedCuts.length + unresolvedParts.length;
   if (groupedIssues.length === 0) return null;
+
+  const resolveIssue = (issue: GroupedIssue, sourceId: string) => {
+    if (issue.sampleCutId) {
+      onAssignSourceToCut(issue.sampleCutId, sourceId, applyAllSameHint);
+    }
+    if (issue.sampleJoinedClipId && issue.samplePartId && onAssignSourceToJoinedPart) {
+      onAssignSourceToJoinedPart(
+        issue.sampleJoinedClipId,
+        issue.samplePartId,
+        sourceId,
+        applyAllSameHint,
+      );
+    }
+  };
 
   return (
     <div
@@ -87,11 +157,11 @@ export function NeedsAttentionPanel({
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#C24515]" aria-hidden="true" />
           <div>
             <h3 className="font-display text-sm font-bold text-[#141414]">
-              Needs attention ({unresolvedCuts.length}{' '}
-              {unresolvedCuts.length === 1 ? 'cut' : 'cuts'} paused before queue)
+              Needs attention ({totalUnresolved}{' '}
+              {totalUnresolved === 1 ? 'reference' : 'references'} paused before queue)
             </h3>
             <p className="mt-0.5 text-xs text-[#5C5954]">
-              Cuts never run against guessed files. Pick the exact source below in one click.
+              Cuts and joined parts never run against guessed files. Pick the exact file path below.
             </p>
           </div>
         </div>
@@ -103,7 +173,7 @@ export function NeedsAttentionPanel({
             onChange={(e) => setApplyAllSameHint(e.target.checked)}
             className="h-4 w-4 accent-[#141414]"
           />
-          <span>Apply to all matching input names</span>
+          <span>Apply to all matching filenames</span>
         </label>
       </div>
 
@@ -124,77 +194,86 @@ export function NeedsAttentionPanel({
       )}
 
       <div className="space-y-3">
-        {groupedIssues.map((issue) => (
-          <div
-            key={issue.key}
-            className="rounded-2xl border border-[var(--border-hairline)] bg-white p-4 space-y-2.5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <span className="font-mono-tabular text-xs font-bold text-[#141414]">
-                  &ldquo;{issue.inputHint}&rdquo;
-                </span>
-                <span className="mx-2 text-xs text-[#78746E]">·</span>
-                <span className="text-xs font-semibold text-[#C24515]">
-                  {issue.cutIds.length} {issue.cutIds.length === 1 ? 'cut' : 'cuts'}
-                </span>
-                <p className="mt-0.5 text-xs text-[#5C5954]">{issue.reason}</p>
-              </div>
-            </div>
+        {groupedIssues.map((issue) => {
+          const descParts: string[] = [];
+          if (issue.cutCount > 0) {
+            descParts.push(`${issue.cutCount} ${issue.cutCount === 1 ? 'cut' : 'cuts'}`);
+          }
+          if (issue.partCount > 0) {
+            descParts.push(`${issue.partCount} joined ${issue.partCount === 1 ? 'part' : 'parts'}`);
+          }
 
-            {/* One-click candidate picks */}
-            {issue.candidates.length > 0 && (
-              <div className="flex flex-wrap items-center gap-1.5">
-                {issue.candidates.map((cand) => (
-                  <button
-                    key={cand.id}
-                    type="button"
-                    disabled={cand.status === 'unreadable'}
-                    onClick={() =>
-                      onAssignSourceToCut(issue.sampleCutId, cand.id, applyAllSameHint)
-                    }
-                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#141414]/25 bg-[#F6F4F0] px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] hover:bg-[#EFECE6] disabled:opacity-40"
-                  >
-                    <Check className="h-3 w-3 text-[#C24515]" aria-hidden="true" />
-                    <span>{cand.relativePath}</span>
-                    {cand.width ? (
-                      <span className="font-mono-tabular text-[11px] text-[#78746E]">
-                        {cand.width}×{cand.height}
-                      </span>
-                    ) : null}
-                  </button>
-                ))}
+          return (
+            <div
+              key={issue.key}
+              className="rounded-2xl border border-[var(--border-hairline)] bg-white p-4 space-y-2.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span className="font-mono-tabular text-xs font-bold text-[#141414]">
+                    &ldquo;{issue.inputHint}&rdquo;
+                  </span>
+                  <span className="mx-2 text-xs text-[#78746E]">·</span>
+                  <span className="text-xs font-semibold text-[#C24515]">
+                    {descParts.join(', ')}
+                  </span>
+                  <p className="mt-0.5 text-xs text-[#5C5954]">{issue.reason}</p>
+                </div>
               </div>
-            )}
 
-            {/* Direct pick from loaded sources */}
-            {sources.length > 0 && (
-              <div className="flex items-center gap-2 pt-1">
-                <label className="text-xs text-[#5C5954] shrink-0">Or pick file:</label>
-                <Select
-                  defaultValue=""
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      onAssignSourceToCut(issue.sampleCutId, e.target.value, applyAllSameHint);
-                    }
-                  }}
-                  aria-label={`Assign source for ${issue.inputHint}`}
-                  className="min-h-[34px] flex-1 max-w-md rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-medium text-[#141414]"
-                >
-                  <option value="" disabled>
-                    Choose from {sources.length.toLocaleString()} indexed files…
-                  </option>
-                  {searchableSources.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.relativePath} {s.width ? `(${s.width}×${s.height})` : ''}
-                    </option>
+              {/* One-click candidate picks */}
+              {issue.candidates.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {issue.candidates.map((cand) => (
+                    <button
+                      key={cand.id}
+                      type="button"
+                      disabled={cand.status === 'unreadable'}
+                      onClick={() => resolveIssue(issue, cand.id)}
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#141414]/25 bg-[#F6F4F0] px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] hover:bg-[#EFECE6] disabled:opacity-40"
+                    >
+                      <Check className="h-3 w-3 text-[#C24515]" aria-hidden="true" />
+                      <span>{cand.relativePath}</span>
+                      {cand.width ? (
+                        <span className="font-mono-tabular text-[11px] text-[#78746E]">
+                          {cand.width}×{cand.height}
+                        </span>
+                      ) : null}
+                    </button>
                   ))}
-                </Select>
-              </div>
-            )}
-          </div>
-        ))}
+                </div>
+              )}
+
+              {/* Direct pick from loaded sources */}
+              {sources.length > 0 && (
+                <div className="flex items-center gap-2 pt-1">
+                  <label className="text-xs text-[#5C5954] shrink-0">Or pick file:</label>
+                  <Select
+                    defaultValue=""
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        resolveIssue(issue, e.target.value);
+                      }
+                    }}
+                    aria-label={`Assign source for ${issue.inputHint}`}
+                    className="min-h-[34px] flex-1 max-w-md rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-medium text-[#141414]"
+                  >
+                    <option value="" disabled>
+                      Choose from {sources.length.toLocaleString()} indexed files…
+                    </option>
+                    {searchableSources.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.relativePath} {s.width ? `(${s.width}×${s.height})` : ''}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
+

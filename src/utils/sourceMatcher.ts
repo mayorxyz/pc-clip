@@ -97,26 +97,45 @@ export function matchInputToSources(
     };
   }
 
-  const queryLower = query.toLowerCase();
-  const queryBaseLower = (query.split(/[/\\]/).pop() || query).toLowerCase();
+  const querySlash = query.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
+  const queryBaseLower = (querySlash.split('/').pop() || querySlash).toLowerCase();
 
-  // Tier 1: Exact name or relativePath
-  const exactPathMatches = sources.filter(
-    (s) => s.relativePath.toLowerCase() === queryLower || s.name.toLowerCase() === queryBaseLower,
-  );
-  if (exactPathMatches.length === 1) {
+  // Tier 1a: Exact relativePath match (or exact trailing path match when query specifies a folder)
+  const relPathMatches = sources.filter((s) => {
+    const rel = s.relativePath.replace(/\\/g, '/').toLowerCase();
+    return rel === querySlash || (querySlash.includes('/') && rel.endsWith(`/${querySlash}`));
+  });
+  if (relPathMatches.length === 1) {
     return {
       status: 'matched',
-      matchedSource: exactPathMatches[0],
-      candidates: exactPathMatches,
+      matchedSource: relPathMatches[0],
+      candidates: relPathMatches,
+      reason: 'Exact path match',
+    };
+  }
+  if (relPathMatches.length > 1) {
+    return {
+      status: 'ambiguous',
+      candidates: relPathMatches.slice(0, 8),
+      reason: `${relPathMatches.length} folders match "${querySlash}". Pick the exact file.`,
+    };
+  }
+
+  // Tier 1b: Exact basename match
+  const exactNameMatches = sources.filter((s) => s.name.toLowerCase() === queryBaseLower);
+  if (exactNameMatches.length === 1) {
+    return {
+      status: 'matched',
+      matchedSource: exactNameMatches[0],
+      candidates: exactNameMatches,
       reason: 'Exact filename match',
     };
   }
-  if (exactPathMatches.length > 1) {
+  if (exactNameMatches.length > 1) {
     return {
       status: 'ambiguous',
-      candidates: exactPathMatches.slice(0, 8),
-      reason: `${exactPathMatches.length} folders contain "${queryBaseLower}". Pick the exact file.`,
+      candidates: exactNameMatches.slice(0, 8),
+      reason: `${exactNameMatches.length} folders contain "${queryBaseLower}". Pick the exact file.`,
     };
   }
 

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { parseTargetVideoCutsText } from './cutsParser';
+import { IndexedSourceFile } from '../engine';
+import { autoParseCutsInput, parseTargetVideoCutsText } from './cutsParser';
 import {
   formatSelectionModeBadge,
   getSelectionMode,
   SELECTION_MODE_THRESHOLDS,
 } from './selectionMode';
+import { matchInputToSources } from './sourceMatcher';
 
 // 1. Single JSON object with smart quotes and "label"
 const singleObj = parseTargetVideoCutsText(
@@ -37,7 +39,75 @@ assert.equal(mixedLines.errorCount, 2); // second has end<=start, third is past 
 assert.ok(mixedLines.items[1].error?.includes('after start'));
 assert.ok(mixedLines.items[2].error?.includes('exceeds duration'));
 
-// 4. Selection mode thresholds
+// 4. Merged join JSON ({label, merge: true, parts}) & backwards-compatible {label, start, end}
+const mergeAndSingle = autoParseCutsInput(`
+[
+  {
+    "label": "highlight",
+    "merge": true,
+    "parts": [
+      {"source": "a.mp4", "start": "00:00:04", "end": "00:00:34"},
+      {"source": "b.mp4", "start": "00:02:10", "end": "00:02:40"}
+    ]
+  },
+  {
+    "label": "solo_clip",
+    "input": "a.mp4",
+    "start": "00:01:00",
+    "end": "00:01:15"
+  }
+]
+`);
+assert.equal(mergeAndSingle.kind, 'json');
+if (mergeAndSingle.kind === 'json') {
+  assert.equal(mergeAndSingle.cuts.length, 1);
+  assert.equal(mergeAndSingle.cuts[0].name, 'solo_clip');
+  assert.equal(mergeAndSingle.joinedClips?.length, 1);
+  assert.equal(mergeAndSingle.joinedClips?.[0].name, 'highlight');
+  assert.equal(mergeAndSingle.joinedClips?.[0].parts.length, 2);
+  assert.equal(mergeAndSingle.joinedClips?.[0].parts[0].sourceHint, 'a.mp4');
+  assert.equal(mergeAndSingle.joinedClips?.[0].parts[1].startText, '00:02:10.000');
+}
+
+// 5. Whole-file part inside merge JSON (no start/end)
+const wholeFileJoin = autoParseCutsInput(`{
+  "label": "full_concat",
+  "merge": true,
+  "parts": [
+    {"source": "intro.mp4"},
+    {"source": "main.mp4", "start": "00:00:10", "end": "00:01:00"}
+  ]
+}`);
+assert.equal(wholeFileJoin.kind, 'json');
+if (wholeFileJoin.kind === 'json') {
+  assert.equal(wholeFileJoin.joinedClips?.[0].parts[0].fullVideo, true);
+  assert.equal(wholeFileJoin.joinedClips?.[0].parts[1].fullVideo, false);
+}
+
+// 6. 10+ hour SRT cues
+const longSrt = autoParseCutsInput(`1
+12:04:05,250 --> 12:04:12,500
+Twelve hour livestream moment`);
+assert.equal(longSrt.kind, 'srt');
+if (longSrt.kind === 'srt') {
+  assert.equal(longSrt.cues.length, 1);
+  assert.equal(longSrt.cues[0].start, 12 * 3600 + 4 * 60 + 5.25);
+}
+
+// 7. Duplicate filename ambiguity detection
+const dupSources: IndexedSourceFile[] = [
+  { id: '1', name: 'a.mp4', relativePath: 'cam1/a.mp4', folderName: 'cam1', sizeBytes: 100, lastModified: 1700000000000, status: 'ready' },
+  { id: '2', name: 'a.mp4', relativePath: 'cam2/a.mp4', folderName: 'cam2', sizeBytes: 100, lastModified: 1700000000000, status: 'ready' },
+];
+const dupMatch = matchInputToSources('a.mp4', dupSources);
+assert.equal(dupMatch.status, 'ambiguous');
+assert.equal(dupMatch.candidates.length, 2);
+
+const pathMatch = matchInputToSources('cam2/a.mp4', dupSources);
+assert.equal(pathMatch.status, 'matched');
+assert.equal(pathMatch.matchedSource?.id, '2');
+
+// 8. Selection mode thresholds
 assert.equal(SELECTION_MODE_THRESHOLDS.single, 1);
 assert.equal(SELECTION_MODE_THRESHOLDS.multipleMin, 2);
 assert.equal(SELECTION_MODE_THRESHOLDS.bulkMin, 11);

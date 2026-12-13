@@ -64,7 +64,8 @@ function getJobStepState(
   const needsEncoding =
     job.cutInput.mode === 'exact' ||
     job.cutInput.layout !== 'original' ||
-    job.cutInput.segments.length > 1;
+    job.cutInput.segments.length > 1 ||
+    Boolean(job.cutInput.parts && job.cutInput.parts.length > 1);
 
   if (stepId === 'encoding' && !needsEncoding) {
     return 'skipped';
@@ -503,14 +504,19 @@ export function QueuePage({
                       </h2>
                       <div className="mt-0.5 truncate text-xs text-[#A8A39B]">
                         {currentJob.sourceName} ·{' '}
+                        {currentJob.cutInput.parts && currentJob.cutInput.parts.length > 1
+                          ? `${currentJob.cutInput.parts.length} parts · `
+                          : ''}
                         {currentJob.cutInput.layout === 'original'
                           ? 'Original'
                           : currentJob.cutInput.layout}{' '}
                         ·{' '}
-                        {formatCutModeLabel(
-                          currentJob.cutInput.requestedMode ?? currentJob.cutInput.mode,
-                          currentJob.cutInput.mode,
-                        )}
+                        {currentJob.cutInput.forcedExactReason
+                          ? 'Exact (mixed specs)'
+                          : formatCutModeLabel(
+                              currentJob.cutInput.requestedMode ?? currentJob.cutInput.mode,
+                              currentJob.cutInput.mode,
+                            )}
                       </div>
                     </div>
                     <div className="text-right shrink-0">
@@ -767,12 +773,16 @@ export function QueuePage({
                                   ? 'Original'
                                   : job.cutInput.layout}{' '}
                                 ·{' '}
-                                {formatCutModeLabel(
-                                  job.cutInput.requestedMode ?? job.cutInput.mode,
-                                  job.cutInput.mode,
-                                )}{' '}
-                                · {job.cutInput.segments.length}{' '}
-                                {job.cutInput.segments.length === 1 ? 'seg' : 'segs'}
+                                {job.cutInput.forcedExactReason
+                                  ? 'Exact (mixed specs)'
+                                  : formatCutModeLabel(
+                                      job.cutInput.requestedMode ?? job.cutInput.mode,
+                                      job.cutInput.mode,
+                                    )}{' '}
+                                ·{' '}
+                                {job.cutInput.parts && job.cutInput.parts.length > 0
+                                  ? `${job.cutInput.parts.length} ${job.cutInput.parts.length === 1 ? 'part' : 'parts'}`
+                                  : `${job.cutInput.segments.length} ${job.cutInput.segments.length === 1 ? 'seg' : 'segs'}`}
                               </p>
                             </div>
                             <button
@@ -846,9 +856,10 @@ export function QueuePage({
                             <span>{item.sourceName}</span>
                             <span>·</span>
                             <span>
-                              {item.cutInput.segments.length}{' '}
-                              {item.cutInput.segments.length === 1 ? 'seg' : 'segs'} (
-                              {formatDurationHuman(totalDur)})
+                              {item.cutInput.parts && item.cutInput.parts.length > 0
+                                ? `${item.cutInput.parts.length} ${item.cutInput.parts.length === 1 ? 'part' : 'parts'}`
+                                : `${item.cutInput.segments.length} ${item.cutInput.segments.length === 1 ? 'seg' : 'segs'}`}{' '}
+                              ({formatDurationHuman(totalDur)})
                             </span>
                             <span>·</span>
                             <span>
@@ -858,10 +869,12 @@ export function QueuePage({
                             </span>
                             <span>·</span>
                             <span>
-                              {formatCutModeLabel(
-                                item.cutInput.requestedMode ?? item.cutInput.mode,
-                                item.cutInput.mode,
-                              )}
+                              {item.cutInput.forcedExactReason
+                                ? 'Exact (mixed specs)'
+                                : formatCutModeLabel(
+                                    item.cutInput.requestedMode ?? item.cutInput.mode,
+                                    item.cutInput.mode,
+                                  )}
                             </span>
                             {item.result?.sizeBytes ? (
                               <>

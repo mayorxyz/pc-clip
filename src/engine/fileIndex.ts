@@ -17,7 +17,12 @@ export interface IndexedSourceFile {
   height?: number;
   fps?: number;
   codec?: string;
+  pixelFormat?: string;
+  rotation?: 0 | 90 | 180 | 270;
   hasAudio?: boolean;
+  audioCodec?: string;
+  audioSampleRate?: number;
+  audioChannels?: number;
   browserPlayable?: boolean;
   thumbnailUrl?: string;
   status: 'probing' | 'ready' | 'unreadable';

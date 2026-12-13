@@ -68,7 +68,11 @@ export class MockEngine implements CutEngine {
       fps: 30,
       hasAudio: true,
       codec: 'h264',
+      pixelFormat: 'yuv420p',
+      rotation: 0,
       audioCodec: 'aac',
+      audioSampleRate: 48000,
+      audioChannels: 2,
       browserPlayable: typeof source !== 'string',
       readable: true,
     };
@@ -104,24 +108,36 @@ export class MockEngine implements CutEngine {
     this.cancelledJobs.delete(job.id);
     this.cutAttemptCounter += 1;
 
-    if (!job.segments.length) {
+    const parts = job.parts && job.parts.length > 0 ? job.parts : null;
+    if (!job.segments.length && !parts) {
       throw new CutEngineError('At least one start/end segment is required.', 'EXECUTION_FAILED');
     }
 
-    for (let i = 0; i < job.segments.length; i++) {
-      const seg = job.segments[i];
-      if (!Number.isFinite(seg.start) || !Number.isFinite(seg.end) || seg.end <= seg.start) {
-        throw new CutEngineError(
-          `Segment ${i + 1} has invalid range (${seg.start}s to ${seg.end}s).`,
-          'EXECUTION_FAILED',
-        );
+    if (parts) {
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (!Number.isFinite(p.start) || !Number.isFinite(p.end) || p.end <= p.start) {
+          throw new CutEngineError(
+            `Part ${i + 1} (${p.sourcePath}) has invalid range (${p.start}s to ${p.end}s).`,
+            'EXECUTION_FAILED',
+          );
+        }
+      }
+    } else {
+      for (let i = 0; i < job.segments.length; i++) {
+        const seg = job.segments[i];
+        if (!Number.isFinite(seg.start) || !Number.isFinite(seg.end) || seg.end <= seg.start) {
+          throw new CutEngineError(
+            `Segment ${i + 1} has invalid range (${seg.start}s to ${seg.end}s).`,
+            'EXECUTION_FAILED',
+          );
+        }
       }
     }
 
-    const totalSegDuration = job.segments.reduce(
-      (sum, s) => sum + Math.max(0.1, s.end - s.start),
-      0,
-    );
+    const totalSegDuration = parts
+      ? parts.reduce((sum, p) => sum + Math.max(0.1, p.end - p.start), 0)
+      : job.segments.reduce((sum, s) => sum + Math.max(0.1, s.end - s.start), 0);
 
     const srcW = job.sourceProbe?.width || 1920;
     const srcH = job.sourceProbe?.height || 1080;
@@ -155,10 +171,17 @@ export class MockEngine implements CutEngine {
             letterboxColor: job.letterboxColor,
           });
 
+    const distinctSourceCount = parts
+      ? new Set(parts.map((p) => p.sourceId)).size
+      : 1;
     const shapeOrScaleModified =
       filterGraph !== null ||
       (job.resolution !== undefined && job.resolution.preset !== 'highest');
-    const needsEncode = job.mode === 'exact' || shapeOrScaleModified;
+    const needsEncode =
+      job.mode === 'exact' ||
+      shapeOrScaleModified ||
+      Boolean(job.forcedExactReason) ||
+      distinctSourceCount > 1;
     const isAlreadyOpen = this.openSources.has(job.sourceId);
 
     const checkCancelled = () => {
@@ -171,7 +194,11 @@ export class MockEngine implements CutEngine {
     onProgress({
       progress: 8,
       step: 'reading',
-      stage: isAlreadyOpen ? 'Reusing open source stream' : 'Opening source file',
+      stage: parts && distinctSourceCount > 1
+        ? `Opening ${distinctSourceCount} source streams`
+        : isAlreadyOpen
+          ? 'Reusing open source stream'
+          : 'Opening source file',
       detail: job.sourcePath,
     });
     await sleep(isAlreadyOpen ? 70 : 210);
@@ -181,6 +208,7 @@ export class MockEngine implements CutEngine {
     const failureSeed = this.cutAttemptCounter % 21 === 0 || job.outputName.toLowerCase().includes('fail_test');
 
     // Step 2: Cutting / Demuxing
+    const partOrSegCount = parts ? parts.length : job.segments.length;
     const cutSteps = needsEncode ? 4 : 6;
     for (let i = 1; i <= cutSteps; i++) {
       checkCancelled();
@@ -188,8 +216,14 @@ export class MockEngine implements CutEngine {
       onProgress({
         progress: Math.min(88, pct),
         step: 'cutting',
-        stage: needsEncode ? 'Seeking segment keyframes' : 'Stream-copying packets',
-        detail: `${job.segments.length} ${job.segments.length === 1 ? 'segment' : 'segments'} · ${job.mode}`,
+        stage: parts
+          ? `Concatenating ${partOrSegCount} parts`
+          : needsEncode
+            ? 'Seeking segment keyframes'
+            : 'Stream-copying packets',
+        detail: parts
+          ? `${partOrSegCount} parts across ${distinctSourceCount} ${distinctSourceCount === 1 ? 'file' : 'files'} · ${needsEncode ? 'exact' : job.mode}`
+          : `${job.segments.length} ${job.segments.length === 1 ? 'segment' : 'segments'} · ${job.mode}`,
       });
       await sleep(needsEncode ? 95 : 110);
     }
@@ -206,7 +240,7 @@ export class MockEngine implements CutEngine {
       );
     }
 
-    // Step 3: Encoding (when Exact or non-original ratio)
+    // Step 3: Encoding (when Exact, mixed-spec join, or non-original ratio)
     if (needsEncode) {
       const encodeSteps = 7;
       for (let i = 1; i <= encodeSteps; i++) {
@@ -215,7 +249,7 @@ export class MockEngine implements CutEngine {
         onProgress({
           progress: Math.min(93, pct),
           step: 'encoding',
-          stage: 'Encoding frames',
+          stage: job.forcedExactReason ? 'Normalizing streams & encoding' : 'Encoding frames',
           detail: `${dims.width}×${dims.height} · ${fitDecision.mode} · CRF ${job.videoOptions?.crf ?? 23}`,
         });
         await sleep(110);
@@ -256,11 +290,13 @@ export class MockEngine implements CutEngine {
       letterboxColor: job.letterboxColor ?? '#000000',
       resolution: job.resolution ?? { preset: 'highest', width: dims.width, height: dims.height },
       filterGraph,
-      mode: job.mode,
+      mode: needsEncode ? 'exact' : job.mode,
+      forcedExactReason: job.forcedExactReason,
       width: dims.width,
       height: dims.height,
       durationSeconds: totalSegDuration,
       segments: job.segments,
+      partsCount: parts?.length ?? job.segments.length,
     });
     const blob = new Blob([payload], { type: 'application/x-clipper-mock' });
 

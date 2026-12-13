@@ -37,6 +37,34 @@ export interface EditableCut {
   parseError?: string;
 }
 
+export interface CutPartDraft {
+  id: string;
+  sourceVideoId: string;
+  sourceHint?: string;
+  matchStatus?: 'matched' | 'ambiguous' | 'missing' | 'manual' | 'none';
+  matchReason?: string;
+  matchCandidateIds?: string[];
+  startText: string;
+  endText: string;
+  fullVideo?: boolean;
+}
+
+export interface JoinedClipDraft {
+  id: string;
+  name: string;
+  parts: CutPartDraft[];
+  mode: CutModeSetting;
+  layout: CutLayout;
+  fitMode: FitModeSetting;
+  cropAlign?: CropAlign;
+  letterboxColor?: string;
+  resolutionPreset?: ResolutionPreset;
+  customWidth?: number;
+  customHeight?: number;
+  metadata?: CutJobMetadata;
+  parseError?: string;
+}
+
 export interface SrtCue {
   id: string;
   index: number;
@@ -49,7 +77,13 @@ export interface SrtCue {
 
 export type DetectedCutsParseResult =
   | { kind: 'empty' }
-  | { kind: 'json'; cuts: Omit<EditableCut, 'sourceVideoId'>[]; detectedLabel: string; error?: string }
+  | {
+      kind: 'json';
+      cuts: Omit<EditableCut, 'sourceVideoId'>[];
+      joinedClips?: JoinedClipDraft[];
+      detectedLabel: string;
+      error?: string;
+    }
   | { kind: 'lines'; cuts: Omit<EditableCut, 'sourceVideoId'>[]; detectedLabel: string }
   | { kind: 'srt'; cues: SrtCue[]; detectedLabel: string }
   | { kind: 'error'; message: string };
@@ -60,11 +94,24 @@ export function nextLocalId(prefix = 'id'): string {
   return `${prefix}_${Date.now().toString(36)}_${idCounter}`;
 }
 
-interface RawJsonCut {
+interface RawJsonPart {
+  source?: string;
   input?: string;
   start?: string | number;
   end?: string | number;
+  full?: boolean;
+}
+
+interface RawJsonCut {
+  input?: string;
+  source?: string;
+  start?: string | number;
+  end?: string | number;
   output?: string;
+  label?: string;
+  name?: string;
+  merge?: boolean;
+  parts?: RawJsonPart[];
   srt?: string;
   frame_method?: string;
   bucket?: string;
@@ -103,6 +150,21 @@ function normalizeTimeDisplay(raw: string | number | undefined, fallback: string
   return String(raw).trim() || fallback;
 }
 
+function isWholeFilePart(part: RawJsonPart | null | undefined): boolean {
+  if (!part) return false;
+  if (part.full === true) return true;
+  if (
+    (part.start === undefined || part.start === null || String(part.start).trim() === '') &&
+    (part.end === undefined || part.end === null || String(part.end).trim() === '')
+  ) {
+    return true;
+  }
+  if (typeof part.end === 'string' && part.end.trim().toLowerCase() === 'full') {
+    return true;
+  }
+  return false;
+}
+
 function parseSrtBlocks(raw: string): SrtCue[] {
   const normalized = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
   const blocks = normalized.split(/\n\s*\n/);
@@ -127,7 +189,7 @@ function parseSrtBlocks(raw: string): SrtCue[] {
 
     if (timeLineIdx === -1) continue;
     const timeMatch = lines[timeLineIdx].match(
-      /^(\d{1,2}:\d{2}:\d{2}(?:[.,]\d{1,3})?|\d{1,2}:\d{2}(?:[.,]\d{1,3})?)\s*-->\s*(\d{1,2}:\d{2}:\d{2}(?:[.,]\d{1,3})?|\d{1,2}:\d{2}(?:[.,]\d{1,3})?)/,
+      /^(\d{1,4}:\d{2}:\d{2}(?:[.,]\d{1,3})?|\d{1,4}:\d{2}(?:[.,]\d{1,3})?)\s*-->\s*(\d{1,4}:\d{2}:\d{2}(?:[.,]\d{1,3})?|\d{1,4}:\d{2}(?:[.,]\d{1,3})?)/,
     );
     if (!timeMatch) continue;
 
@@ -167,21 +229,23 @@ function normalizePastedJsonText(raw: string): string {
 export function autoParseCutsInput(
   rawText: string,
   defaults: {
-    mode: CutModeSetting;
-    layout: CutLayout;
+    mode?: CutModeSetting;
+    layout?: CutLayout;
     fitMode?: FitModeSetting;
     cropAlign?: CropAlign;
     letterboxColor?: string;
     resolutionPreset?: ResolutionPreset;
     customWidth?: number;
     customHeight?: number;
-  },
+  } = {},
 ): DetectedCutsParseResult {
   const trimmed = rawText.trim();
   if (!trimmed) {
     return { kind: 'empty' };
   }
 
+  const defaultMode: CutModeSetting = defaults.mode ?? 'auto';
+  const defaultLayout: CutLayout = defaults.layout ?? 'original';
   const defaultFit: FitModeSetting = defaults.fitMode ?? 'auto';
   const defaultCropAlign: CropAlign = defaults.cropAlign ?? 'center';
   const defaultLetterboxColor = defaults.letterboxColor ?? '#000000';
@@ -191,23 +255,124 @@ export function autoParseCutsInput(
   if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
     try {
       const cleaned = normalizePastedJsonText(trimmed);
-      const parsed = JSON.parse(cleaned) as RawJsonCut | RawJsonCut[];
-      const items = Array.isArray(parsed) ? parsed : [parsed];
+      let items: RawJsonCut[];
+
+      if (cleaned.startsWith('[')) {
+        const parsed = JSON.parse(cleaned) as RawJsonCut | RawJsonCut[];
+        items = Array.isArray(parsed) ? parsed : [parsed];
+      } else {
+        // Support single object OR sequential JSON objects pasted without outer [ ]
+        try {
+          const single = JSON.parse(cleaned) as RawJsonCut | RawJsonCut[];
+          items = Array.isArray(single) ? single : [single];
+        } catch {
+          const { blocks } = extractTopLevelJsonObjects(cleaned);
+          if (blocks.length === 0) {
+            throw new Error('Could not parse JSON object.');
+          }
+          items = blocks.map((b) => JSON.parse(normalizePastedJsonText(b)) as RawJsonCut);
+        }
+      }
+
       if (items.length === 0) {
         return { kind: 'error', message: 'JSON array is empty. Add at least one cut object.' };
       }
 
-      const cuts: Omit<EditableCut, 'sourceVideoId'>[] = items.map((item, idx) => {
+      const cuts: Omit<EditableCut, 'sourceVideoId'>[] = [];
+      const joinedClips: JoinedClipDraft[] = [];
+
+      items.forEach((item, idx) => {
         if (!item || typeof item !== 'object') {
-          return {
+          cuts.push({
             id: nextLocalId('cut'),
             name: `cut_${idx + 1}`,
             segments: [{ id: nextLocalId('seg'), startText: '00:00:00.000', endText: '00:00:00.000' }],
-            mode: defaults.mode,
-            layout: defaults.layout,
+            mode: defaultMode,
+            layout: defaultLayout,
             fitMode: defaultFit,
             parseError: 'Item is not a valid JSON object.',
-          };
+          });
+          return;
+        }
+
+        const rawName =
+          item.output || item.label || item.name || item.caption || `clip_${idx + 1}`;
+        const cleanName = String(rawName).replace(/\.[^.]+$/, '').trim() || `clip_${idx + 1}`;
+
+        // Merge / Join JSON format: { "label": "highlight", "merge": true, "parts": [...] }
+        if (Array.isArray(item.parts) && item.merge !== false) {
+          if (item.parts.length === 0) {
+            joinedClips.push({
+              id: nextLocalId('join'),
+              name: cleanName,
+              parts: [],
+              mode: mapFrameMethod(item.frame_method, defaultMode),
+              layout: defaultLayout,
+              fitMode: defaultFit,
+              cropAlign: defaultCropAlign,
+              letterboxColor: defaultLetterboxColor,
+              resolutionPreset: defaultResPreset,
+              customWidth: defaults.customWidth,
+              customHeight: defaults.customHeight,
+              parseError: 'Merged clip has an empty "parts" list.',
+            });
+            return;
+          }
+
+          let partParseError: string | undefined;
+          const parts: CutPartDraft[] = item.parts.map((rawPart, pIdx) => {
+            const hint = rawPart?.source ?? rawPart?.input ?? item.input ?? item.source;
+            const full = isWholeFilePart(rawPart);
+            if (full) {
+              return {
+                id: nextLocalId('part'),
+                sourceVideoId: '',
+                sourceHint: hint ? String(hint).trim() : undefined,
+                startText: '00:00:00.000',
+                endText: 'FULL',
+                fullVideo: true,
+              };
+            }
+            const s = parseTimestamp(rawPart?.start);
+            const e = parseTimestamp(rawPart?.end);
+            if (s === null || e === null) {
+              partParseError = `Part ${pIdx + 1}: invalid "start" / "end" timestamp.`;
+            } else if (e <= s) {
+              partParseError = `Part ${pIdx + 1}: end must be after start.`;
+            }
+            return {
+              id: nextLocalId('part'),
+              sourceVideoId: '',
+              sourceHint: hint ? String(hint).trim() : undefined,
+              startText: normalizeTimeDisplay(rawPart?.start, '00:00:00.000'),
+              endText: normalizeTimeDisplay(rawPart?.end, '00:00:00.000'),
+              fullVideo: false,
+            };
+          });
+
+          joinedClips.push({
+            id: nextLocalId('join'),
+            name: cleanName,
+            parts,
+            mode: mapFrameMethod(item.frame_method, defaultMode),
+            layout: defaultLayout,
+            fitMode: defaultFit,
+            cropAlign: defaultCropAlign,
+            letterboxColor: defaultLetterboxColor,
+            resolutionPreset: defaultResPreset,
+            customWidth: defaults.customWidth,
+            customHeight: defaults.customHeight,
+            metadata: {
+              bucket: item.bucket,
+              caption: item.caption,
+              description: item.description,
+              hashtags: item.hashtags,
+              srt: item.srt,
+              frame_method: item.frame_method,
+            },
+            parseError: partParseError,
+          });
+          return;
         }
 
         const segments: EditableSegment[] = [];
@@ -239,18 +404,14 @@ export function autoParseCutsInput(
           });
         }
 
-        const rawRecord = item as RawJsonCut & { label?: string; name?: string };
-        const rawName =
-          rawRecord.output || rawRecord.label || rawRecord.name || rawRecord.caption || `clip_${idx + 1}`;
-        const cleanName = String(rawName).replace(/\.[^.]+$/, '').trim() || `clip_${idx + 1}`;
-
-        return {
+        const hintStr = item.input ?? item.source;
+        cuts.push({
           id: nextLocalId('cut'),
           name: cleanName,
-          inputHint: item.input ? String(item.input) : undefined,
+          inputHint: hintStr ? String(hintStr) : undefined,
           segments,
-          mode: mapFrameMethod(item.frame_method, defaults.mode),
-          layout: defaults.layout,
+          mode: mapFrameMethod(item.frame_method, defaultMode),
+          layout: defaultLayout,
           fitMode: defaultFit,
           cropAlign: defaultCropAlign,
           letterboxColor: defaultLetterboxColor,
@@ -266,13 +427,24 @@ export function autoParseCutsInput(
             frame_method: item.frame_method,
           },
           parseError,
-        };
+        });
       });
+
+      const labelParts: string[] = [];
+      if (cuts.length > 0) {
+        labelParts.push(`${cuts.length} ${cuts.length === 1 ? 'cut' : 'cuts'}`);
+      }
+      if (joinedClips.length > 0) {
+        labelParts.push(
+          `${joinedClips.length} merged ${joinedClips.length === 1 ? 'clip' : 'clips'}`,
+        );
+      }
 
       return {
         kind: 'json',
         cuts,
-        detectedLabel: `JSON (${cuts.length} ${cuts.length === 1 ? 'cut' : 'cuts'})`,
+        joinedClips,
+        detectedLabel: `JSON (${labelParts.join(', ')})`,
       };
     } catch (err) {
       return {
@@ -284,7 +456,7 @@ export function autoParseCutsInput(
 
   // 2. Detect SRT subtitle format (contains --> timestamps)
   if (
-    /\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\s*-->\s*\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?/.test(
+    /\d{1,4}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\s*-->\s*\d{1,4}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?/.test(
       trimmed,
     )
   ) {
@@ -310,7 +482,7 @@ export function autoParseCutsInput(
 
   const cuts: Omit<EditableCut, 'sourceVideoId'>[] = lines.map((line, idx) => {
     const match = line.match(
-      /^(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?|\d+(?:\.\d+)?)\s*(?:-|–|—|to|->)\s*(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?|\d+(?:\.\d+)?)(?:\s+(.*))?$/i,
+      /^(\d{1,4}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?|\d+(?:\.\d+)?)\s*(?:-|–|—|to|->)\s*(\d{1,4}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?|\d+(?:\.\d+)?)(?:\s+(.*))?$/i,
     );
 
     if (!match) {
@@ -318,8 +490,8 @@ export function autoParseCutsInput(
         id: nextLocalId('cut'),
         name: `line_${idx + 1}`,
         segments: [{ id: nextLocalId('seg'), startText: '00:00:00.000', endText: '00:00:00.000' }],
-        mode: defaults.mode,
-        layout: defaults.layout,
+        mode: defaultMode,
+        layout: defaultLayout,
         fitMode: defaultFit,
         parseError: `Could not read range on line ${idx + 1}. Expected format: 00:01:10 - 00:01:55 clip_name`,
       };
@@ -339,8 +511,8 @@ export function autoParseCutsInput(
           endText: end !== null ? formatTimecode(end, true) : match[2],
         },
       ],
-      mode: defaults.mode,
-      layout: defaults.layout,
+      mode: defaultMode,
+      layout: defaultLayout,
       fitMode: defaultFit,
       cropAlign: defaultCropAlign,
       letterboxColor: defaultLetterboxColor,
@@ -367,6 +539,13 @@ export interface TargetCutParseItem {
   segments: EditableSegment[];
   startSeconds: number;
   endSeconds: number;
+  isMergedParts?: boolean;
+  mergedParts?: Array<{
+    sourceHint?: string;
+    startText: string;
+    endText: string;
+    fullVideo?: boolean;
+  }>;
   error?: string;
   metadata?: CutJobMetadata;
 }
@@ -432,6 +611,92 @@ function buildTargetItemFromJsonObj(
   let firstStart = 0;
   let lastEnd = 0;
 
+  // Support `{ "label": "highlight", "merge": true, "parts": [...] }` inside Target paste too
+  if (Array.isArray(obj.parts) && obj.merge !== false) {
+    const rawParts = obj.parts as RawJsonPart[];
+    if (rawParts.length === 0) {
+      return {
+        id: nextLocalId('paste_item'),
+        name: cleanName,
+        segments: [],
+        startSeconds: 0,
+        endSeconds: 0,
+        isMergedParts: true,
+        mergedParts: [],
+        error: 'Merged clip "parts" array is empty.',
+      };
+    }
+
+    const parsedMergedParts: NonNullable<TargetCutParseItem['mergedParts']> = [];
+    rawParts.forEach((part, pIdx) => {
+      const hint = part?.source ?? part?.input;
+      const full = isWholeFilePart(part);
+      if (full) {
+        parsedMergedParts.push({
+          sourceHint: hint ? String(hint).trim() : undefined,
+          startText: '00:00:00.000',
+          endText:
+            videoDuration && videoDuration > 0 && !hint
+              ? formatTimecode(videoDuration, true)
+              : 'FULL',
+          fullVideo: true,
+        });
+        if (!hint) {
+          segments.push({
+            id: nextLocalId('seg'),
+            startText: '00:00:00.000',
+            endText:
+              videoDuration && videoDuration > 0
+                ? formatTimecode(videoDuration, true)
+                : '00:00:00.000',
+          });
+        }
+        return;
+      }
+
+      const s = parseTimestamp(part?.start);
+      const e = parseTimestamp(part?.end);
+      if (s === null || e === null) {
+        itemError = `Part ${pIdx + 1}: invalid timestamp.`;
+      } else if (e <= s) {
+        itemError = `Part ${pIdx + 1}: end must be after start.`;
+      } else if (!hint && videoDuration && videoDuration > 0 && e > videoDuration + 0.1) {
+        itemError = `Part ${pIdx + 1}: end (${formatTimecode(e, false)}) passes duration (${formatTimecode(videoDuration, false)}).`;
+      }
+      if (pIdx === 0 && s !== null) firstStart = s;
+      if (e !== null) lastEnd = e;
+
+      const sText = normalizeTimeDisplay(part?.start, '00:00:00.000');
+      const eText = normalizeTimeDisplay(part?.end, '00:00:00.000');
+      parsedMergedParts.push({
+        sourceHint: hint ? String(hint).trim() : undefined,
+        startText: sText,
+        endText: eText,
+        fullVideo: false,
+      });
+      segments.push({ id: nextLocalId('seg'), startText: sText, endText: eText });
+    });
+
+    return {
+      id: nextLocalId('paste_item'),
+      name: cleanName,
+      segments,
+      startSeconds: firstStart,
+      endSeconds: lastEnd,
+      isMergedParts: true,
+      mergedParts: parsedMergedParts,
+      error: itemError,
+      metadata: {
+        bucket: typeof obj.bucket === 'string' ? obj.bucket : undefined,
+        caption: typeof obj.caption === 'string' ? obj.caption : undefined,
+        description: typeof obj.description === 'string' ? obj.description : undefined,
+        hashtags: typeof obj.hashtags === 'string' ? obj.hashtags : undefined,
+        srt: typeof obj.srt === 'string' ? obj.srt : undefined,
+        frame_method: typeof obj.frame_method === 'string' ? obj.frame_method : undefined,
+      },
+    };
+  }
+
   const rawSegments = Array.isArray(obj.segments) ? obj.segments : null;
   if (rawSegments && rawSegments.length > 0) {
     for (let sIdx = 0; sIdx < rawSegments.length; sIdx++) {
@@ -496,7 +761,7 @@ function buildTargetItemFromJsonObj(
  * Parses pasted cuts targeted for a single video (no `input` key needed):
  * - Single JSON object, sequential objects with/without commas, or an array of objects
  * - Accepted name keys: label, name, output (plus caption)
- * - Accepted ranges: start/end or segments: [{start, end}]
+ * - Accepted ranges: start/end, segments: [{start, end}], or {merge: true, parts: [...]}
  * - Tolerates trailing commas, smart quotes, and extra whitespace
  * - Plain lines: "00:00:04 - 00:00:34 cold_open"
  */
@@ -587,7 +852,7 @@ export function parseTargetVideoCutsText(
 
     lines.forEach((line, idx) => {
       const match = line.match(
-        /^(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?|\d+(?:\.\d+)?)\s*(?:-|–|—|to|->)\s*(\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?|\d+(?:\.\d+)?)(?:\s+(.*))?$/i,
+        /^(\d{1,4}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?|\d+(?:\.\d+)?)\s*(?:-|–|—|to|->)\s*(\d{1,4}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?|\d+(?:\.\d+)?)(?:\s+(.*))?$/i,
       );
       if (!match) {
         items.push({

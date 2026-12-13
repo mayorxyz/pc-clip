@@ -306,8 +306,10 @@ export function UnifiedPreviewPlayer({
         <div className="grid grid-cols-1 gap-3 @md:grid-cols-12 @md:items-end">
           <div className="@md:col-span-4 rounded-2xl bg-[#F6F4F0] p-3">
             <div className="flex items-center justify-between text-xs text-[#78746E]">
-              <span>Start marker</span>
-              <kbd className="font-mono-tabular text-[11px]">I</kbd>
+              <span>In point</span>
+              <kbd className="font-mono-tabular rounded bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[#141414]">
+                I
+              </kbd>
             </div>
             <button
               type="button"
@@ -321,16 +323,20 @@ export function UnifiedPreviewPlayer({
               type="button"
               disabled={!source}
               onClick={onSetStartHere}
-              className="mt-2 min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] disabled:opacity-40"
+              aria-label="Mark In (shortcut I)"
+              className="mt-2 inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] disabled:opacity-40"
             >
-              Set start here
+              <span>Mark In</span>
+              <span className="font-mono-tabular text-[11px] text-[#78746E]">(I)</span>
             </button>
           </div>
 
           <div className="@md:col-span-4 rounded-2xl bg-[#F6F4F0] p-3">
             <div className="flex items-center justify-between text-xs text-[#78746E]">
-              <span>End marker</span>
-              <kbd className="font-mono-tabular text-[11px]">O</kbd>
+              <span>Out point</span>
+              <kbd className="font-mono-tabular rounded bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[#141414]">
+                O
+              </kbd>
             </div>
             <button
               type="button"
@@ -344,9 +350,11 @@ export function UnifiedPreviewPlayer({
               type="button"
               disabled={!source}
               onClick={onSetEndHere}
-              className="mt-2 min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] disabled:opacity-40"
+              aria-label="Mark Out (shortcut O)"
+              className="mt-2 inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] disabled:opacity-40"
             >
-              Set end here
+              <span>Mark Out</span>
+              <span className="font-mono-tabular text-[11px] text-[#78746E]">(O)</span>
             </button>
           </div>
 

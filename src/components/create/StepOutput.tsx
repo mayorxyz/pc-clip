@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChevronDown,
   ChevronUp,
+  Film,
   Layers,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -21,8 +22,10 @@ import {
 } from '../../engine';
 import { SourceVideo } from '../../types/app';
 import { RATIOS, resolveTargetDimensions } from '../../utils/configLoader';
-import { EditableCut } from '../../utils/cutsParser';
+import { MixedSpecInspection } from '../../utils/cutGenerators';
+import { EditableCut, JoinedClipDraft } from '../../utils/cutsParser';
 import { SavedClipRecord } from '../../utils/storage';
+import { formatDurationHuman } from '../../utils/time';
 import { LayoutOptionCards } from '../LayoutOptionCards';
 import { RatioLivePreview } from '../RatioLivePreview';
 import Select from '../Select';
@@ -36,9 +39,38 @@ export interface EvaluatedOutputItem extends EvaluatedCutItem {
   dims: ReturnType<typeof resolveTargetDimensions>;
 }
 
+export interface CompiledOutputItem {
+  id: string;
+  kind: 'cut' | 'merged-reel' | 'joined';
+  name: string;
+  resolvedOutputName: string;
+  autoRenamedFrom?: string;
+  source: SourceVideo | null;
+  sourceSummary: string;
+  partsCount: number;
+  totalDuration: number;
+  valid: boolean;
+  errors: string[];
+  layout: CutLayout;
+  fitMode: FitModeSetting;
+  cropAlign: CropAlign;
+  letterboxColor: string;
+  resolutionPreset: ResolutionPreset;
+  customWidth?: number;
+  customHeight?: number;
+  mode: CutModeSetting;
+  fitResolved: ReturnType<typeof resolveFitMode>['mode'];
+  modeResolved: ReturnType<typeof resolveCutMode>['mode'];
+  dims: ReturnType<typeof resolveTargetDimensions>;
+  specInspection?: MixedSpecInspection;
+  forcedExactReason?: string;
+  requiresExplicitRatioAndRes?: boolean;
+  overlapWarnings?: string[];
+}
+
 interface StepOutputProps {
-  cuts: EditableCut[];
-  evaluatedOutputs: EvaluatedOutputItem[];
+  compiledOutputs: CompiledOutputItem[];
+  outputCombineMode: 'separate' | 'merge';
   selectedCutIds: string[];
   onToggleCutSelection: (id: string) => void;
   applyScope: ApplyScope;
@@ -52,13 +84,26 @@ interface StepOutputProps {
   batchCustomHeight: number;
   batchMode: CutModeSetting;
   fpsSetting: 'keep' | 24 | 30 | 60;
+  overlapWarningCount: number;
   onApplyLayout: (layout: CutLayout) => void;
   onApplyFitMode: (fit: FitModeSetting) => void;
   onApplyCropAlign: (align: CropAlign) => void;
   onApplyLetterboxColor: (color: string) => void;
   onApplyResolution: (preset: ResolutionPreset, customW?: number, customH?: number) => void;
   onApplyCutMode: (mode: CutModeSetting) => void;
+  onQuickFixMixedDims: () => void;
   onUpdateCutOverride: (cutId: string, patch: Partial<EditableCut>) => void;
+  onUpdateJoinedOverride: (clipId: string, patch: Partial<JoinedClipDraft>) => void;
+  onUpdateMergedReelOverride: (patch: {
+    layout?: CutLayout;
+    fitMode?: FitModeSetting;
+    cropAlign?: CropAlign;
+    letterboxColor?: string;
+    resolutionPreset?: ResolutionPreset;
+    customWidth?: number;
+    customHeight?: number;
+    mode?: CutModeSetting;
+  }) => void;
   previewContext: {
     source: SourceVideo | null;
     ratio: CutLayout;
@@ -97,8 +142,8 @@ const CROP_GRID: Array<{ id: CropAlign; label: string }> = [
 const LETTERBOX_SWATCHES = ['#000000', '#141414', '#1E293B', '#F6F4F0', '#FFFFFF'] as const;
 
 export function StepOutput({
-  cuts,
-  evaluatedOutputs,
+  compiledOutputs,
+  outputCombineMode,
   selectedCutIds,
   onToggleCutSelection,
   applyScope,
@@ -112,13 +157,17 @@ export function StepOutput({
   batchCustomHeight,
   batchMode,
   fpsSetting,
+  overlapWarningCount,
   onApplyLayout,
   onApplyFitMode,
   onApplyCropAlign,
   onApplyLetterboxColor,
   onApplyResolution,
   onApplyCutMode,
+  onQuickFixMixedDims,
   onUpdateCutOverride,
+  onUpdateJoinedOverride,
+  onUpdateMergedReelOverride,
   previewContext,
   finishedClip,
   onDismissFinishedClip,
@@ -173,8 +222,110 @@ export function StepOutput({
 
   const selectedSet = new Set(selectedCutIds);
 
+  const mixedDimsViolations = compiledOutputs.filter((o) => o.requiresExplicitRatioAndRes);
+  const mixedSpecOutputs = compiledOutputs.filter((o) => o.specInspection?.anyMismatch);
+  const autoNumberedCount = compiledOutputs.filter((o) => o.autoRenamedFrom).length;
+
+  const handleOverrideChange = (
+    item: CompiledOutputItem,
+    patch: {
+      layout?: CutLayout;
+      fitMode?: FitModeSetting;
+      cropAlign?: CropAlign;
+      letterboxColor?: string;
+      resolutionPreset?: ResolutionPreset;
+      customWidth?: number;
+      customHeight?: number;
+      mode?: CutModeSetting;
+    },
+  ) => {
+    if (item.kind === 'cut') {
+      onUpdateCutOverride(item.id, patch);
+    } else if (item.kind === 'joined') {
+      onUpdateJoinedOverride(item.id, patch);
+    } else {
+      onUpdateMergedReelOverride(patch);
+    }
+  };
+
   return (
     <div className="space-y-6">
+      {/* Mixed-Spec & Requirement Diagnostics */}
+      {mixedDimsViolations.length > 0 && (
+        <div
+          role="alert"
+          data-testid="mixed-dims-fps-blocker"
+          className="flex flex-col gap-3 rounded-3xl border-2 border-[#B42318]/45 bg-[#FCECEC] p-5 text-[#7A271A] sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B42318]" aria-hidden="true" />
+            <div>
+              <h2 className="font-display text-sm font-bold text-[#7A271A]">
+                Mixed frame sizes or FPS detected across joined parts
+              </h2>
+              <p className="mt-0.5 text-xs text-[#7A271A]">
+                {mixedDimsViolations[0]?.specInspection?.reasons.join(' · ')}. Pick an explicit{' '}
+                <strong>Aspect Ratio (not Original)</strong> and a fixed{' '}
+                <strong>Resolution (1080p, 720p, 480p, or Custom)</strong> below before queueing.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={onQuickFixMixedDims}
+            className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full bg-[#B42318] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#912018]"
+          >
+            Set 16:9 + 1080p
+          </button>
+        </div>
+      )}
+
+      {mixedDimsViolations.length === 0 && mixedSpecOutputs.length > 0 && (
+        <div
+          data-testid="mixed-spec-exact-notice"
+          className="flex items-start gap-3 rounded-3xl border border-[#F26B35]/40 bg-[#FFF1EB] p-4 text-xs text-[#C24515]"
+        >
+          <Film className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div>
+            <span className="font-bold">Re-encode forced (Exact mode): </span>
+            <span>
+              Joined/merged parts differ in{' '}
+              {Array.from(
+                new Set(
+                  mixedSpecOutputs.flatMap(
+                    (o) => o.specInspection?.details.map((d) => d.label) ?? [],
+                  ),
+                ),
+              ).join(', ')}
+              . Fast stream copy cannot concat mismatched streams safely.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {(overlapWarningCount > 0 || autoNumberedCount > 0) && (
+        <div className="flex flex-wrap items-center gap-3">
+          {overlapWarningCount > 0 && (
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#F59E0B]/45 bg-[#FEF3C7] px-3.5 py-1.5 text-xs font-semibold text-[#B45309]">
+              <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {overlapWarningCount} overlapping timestamp{' '}
+                {overlapWarningCount === 1 ? 'warning' : 'warnings'} (non-blocking)
+              </span>
+            </div>
+          )}
+          {autoNumberedCount > 0 && (
+            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#141414]">
+              <span>
+                {autoNumberedCount} duplicate output{' '}
+                {autoNumberedCount === 1 ? 'name' : 'names'} auto-numbered to avoid overwriting files
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* LEFT: Output Controls */}
         <div className="lg:col-span-7 space-y-6">
@@ -186,46 +337,50 @@ export function StepOutput({
                   Fit &amp; framing
                 </h2>
                 <p className="mt-0.5 text-xs text-[#5C5954]">
-                  {applyScope === 'selected' && selectedCutIds.length > 0
+                  {applyScope === 'selected' && selectedCutIds.length > 0 && outputCombineMode === 'separate'
                     ? `Applying changes to ${selectedCutIds.length} selected cut rows.`
-                    : `Applying changes across all ${cuts.length} ${cuts.length === 1 ? 'cut' : 'cuts'}.`}
+                    : `Applying changes across all ${compiledOutputs.length} ${
+                        compiledOutputs.length === 1 ? 'output' : 'outputs'
+                      }.`}
                 </p>
               </div>
 
-              <div
-                role="group"
-                aria-label="Apply settings scope"
-                className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
-              >
-                <button
-                  type="button"
-                  onClick={() => onChangeApplyScope('all')}
-                  className={`min-h-[32px] rounded-full px-3.5 text-xs font-semibold whitespace-nowrap ${
-                    applyScope === 'all'
-                      ? 'bg-[#141414] text-white'
-                      : 'text-[#5C5954] hover:text-[#141414]'
-                  }`}
+              {outputCombineMode === 'separate' && (
+                <div
+                  role="group"
+                  aria-label="Apply settings scope"
+                  className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
                 >
-                  All cuts ({cuts.length})
-                </button>
-                <button
-                  type="button"
-                  disabled={selectedCutIds.length === 0}
-                  onClick={() => onChangeApplyScope('selected')}
-                  title={
-                    selectedCutIds.length === 0
-                      ? 'Select cuts in Step 2 or in Advanced overrides below'
-                      : 'Update only selected cuts'
-                  }
-                  className={`min-h-[32px] rounded-full px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-45 ${
-                    applyScope === 'selected'
-                      ? 'bg-[#141414] text-white'
-                      : 'text-[#5C5954] hover:text-[#141414]'
-                  }`}
-                >
-                  Selected only ({selectedCutIds.length})
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    onClick={() => onChangeApplyScope('all')}
+                    className={`min-h-[32px] rounded-full px-3.5 text-xs font-semibold whitespace-nowrap ${
+                      applyScope === 'all'
+                        ? 'bg-[#141414] text-white'
+                        : 'text-[#5C5954] hover:text-[#141414]'
+                    }`}
+                  >
+                    All ({compiledOutputs.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedCutIds.length === 0}
+                    onClick={() => onChangeApplyScope('selected')}
+                    title={
+                      selectedCutIds.length === 0
+                        ? 'Select cuts in Step 2 or in Advanced overrides below'
+                        : 'Update only selected cuts'
+                    }
+                    className={`min-h-[32px] rounded-full px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-45 ${
+                      applyScope === 'selected'
+                        ? 'bg-[#141414] text-white'
+                        : 'text-[#5C5954] hover:text-[#141414]'
+                    }`}
+                  >
+                    Selected only ({selectedCutIds.length})
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* 5 Fit Modes */}
@@ -382,11 +537,20 @@ export function StepOutput({
 
           {/* Aspect Ratio Cards */}
           <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
-            <div>
-              <h2 className="font-display text-base font-bold text-[#141414]">Aspect ratio</h2>
-              <p className="mt-0.5 text-xs text-[#5C5954]">
-                Choose output frame ratio from presets or keep Original.
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-display text-base font-bold text-[#141414]">Aspect ratio</h2>
+                <p className="mt-0.5 text-xs text-[#5C5954]">
+                  {mixedDimsViolations.length > 0 && batchLayout === 'original'
+                    ? 'Mixed frame sizes/FPS require choosing an explicit ratio (not Original).'
+                    : 'Choose output frame ratio from presets or keep Original.'}
+                </p>
+              </div>
+              {mixedDimsViolations.length > 0 && batchLayout === 'original' && (
+                <span className="rounded-full bg-[#FCECEC] px-2.5 py-0.5 text-[11px] font-semibold text-[#B42318]">
+                  Pick target ratio
+                </span>
+              )}
             </div>
 
             <LayoutOptionCards value={batchLayout} onChange={onApplyLayout} />
@@ -399,7 +563,9 @@ export function StepOutput({
                 <div>
                   <h2 className="font-display text-base font-bold text-[#141414]">Resolution</h2>
                   <p className="mt-0.5 text-xs text-[#5C5954]">
-                    Defaults to Highest on every new session.
+                    {mixedDimsViolations.length > 0 && batchResolution === 'highest'
+                      ? 'Pick a fixed output resolution (1080p, 720p, 480p, or Custom) for mixed sources.'
+                      : 'Defaults to Highest on every new session.'}
                   </p>
                 </div>
                 <span className="font-mono-tabular rounded-full bg-[#F6F4F0] px-3 py-1 text-xs font-bold text-[#141414]">
@@ -490,7 +656,11 @@ export function StepOutput({
             <div className="border-t border-[var(--border-hairline)] pt-4 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-[#141414]">Cut mode</span>
-                <span className="text-[#5C5954]">{previewCutDecision.reason}</span>
+                <span className="text-[#5C5954]">
+                  {mixedSpecOutputs.length > 0
+                    ? 'Mismatched streams in joined outputs force Exact'
+                    : previewCutDecision.reason}
+                </span>
               </div>
 
               <div
@@ -518,7 +688,7 @@ export function StepOutput({
             </div>
           </div>
 
-          {/* Expandable Advanced: Per-Cut Overrides */}
+          {/* Expandable Advanced: Per-Output Review & Overrides */}
           <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] shadow-[var(--shadow-card)] overflow-hidden">
             <button
               type="button"
@@ -528,10 +698,10 @@ export function StepOutput({
             >
               <div>
                 <h2 className="font-display text-sm font-bold text-[#141414]">
-                  Advanced: per-cut overrides ({evaluatedOutputs.length})
+                  Output files &amp; per-clip overrides ({compiledOutputs.length})
                 </h2>
                 <p className="mt-0.5 text-xs text-[#5C5954]">
-                  Inspect resolved Auto tags or customize ratio, fit, crop alignment, resolution, and mode per clip.
+                  Check deduplicated filenames, resolved Fast/Exact flags, or override framing per output.
                 </p>
               </div>
               {overridesOpen ? (
@@ -542,144 +712,170 @@ export function StepOutput({
             </button>
 
             {overridesOpen && (
-              <div className="border-t border-[var(--border-hairline)] p-5 space-y-2.5 max-h-[420px] overflow-y-auto">
-                {evaluatedOutputs.length === 0 ? (
-                  <p className="text-xs text-[#5C5954]">No cuts added yet.</p>
+              <div className="border-t border-[var(--border-hairline)] p-5 space-y-2.5 max-h-[460px] overflow-y-auto">
+                {compiledOutputs.length === 0 ? (
+                  <p className="text-xs text-[#5C5954]">No outputs staged yet.</p>
                 ) : (
-                  evaluatedOutputs.map(
-                    ({ cut, fitResolved, modeResolved, dims, validation }) => {
-                      const isSelected = selectedSet.has(cut.id);
-                      const cutRes = cut.resolutionPreset ?? 'highest';
-                      const cutCrop = cut.cropAlign ?? 'center';
-                      return (
-                        <div
-                          key={cut.id}
-                          className={`rounded-2xl border p-3.5 space-y-2.5 ${
-                            !validation.valid
-                              ? 'border-[#B42318]/40 bg-[#FCECEC]/40'
-                              : 'border-[var(--border-hairline)] bg-[#F6F4F0]'
-                          }`}
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                  compiledOutputs.map((item) => {
+                    const isSelected = item.kind === 'cut' && selectedSet.has(item.id);
+                    const cutRes = item.resolutionPreset ?? 'highest';
+                    const cutCrop = item.cropAlign ?? 'center';
+                    return (
+                      <div
+                        key={item.id}
+                        className={`rounded-2xl border p-3.5 space-y-2.5 ${
+                          !item.valid
+                            ? 'border-[#B42318]/40 bg-[#FCECEC]/40'
+                            : 'border-[var(--border-hairline)] bg-[#F6F4F0]'
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <label className="flex min-w-0 cursor-pointer items-center gap-2">
+                            {item.kind === 'cut' && (
                               <input
                                 type="checkbox"
                                 checked={isSelected}
-                                onChange={() => onToggleCutSelection(cut.id)}
+                                onChange={() => onToggleCutSelection(item.id)}
                                 className="h-3.5 w-3.5 accent-[#141414]"
                               />
-                              <span className="truncate text-xs font-bold text-[#141414]">
-                                {cut.name}
+                            )}
+                            <span className="truncate text-xs font-bold text-[#141414]">
+                              {item.resolvedOutputName}.mp4
+                            </span>
+                            {item.kind !== 'cut' && (
+                              <span className="rounded-full bg-[#141414] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                {item.kind === 'merged-reel'
+                                  ? `Merged (${item.partsCount})`
+                                  : `Joined (${item.partsCount})`}
                               </span>
-                            </label>
+                            )}
+                            {item.autoRenamedFrom && (
+                              <span className="rounded-full bg-[#FFF1EB] px-2 py-0.5 text-[10px] font-semibold text-[#C24515]">
+                                Renamed from {item.autoRenamedFrom}
+                              </span>
+                            )}
+                          </label>
 
-                            <div className="font-mono-tabular flex flex-wrap items-center gap-1.5 text-[11px] text-[#5C5954]">
-                              <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#C24515]">
-                                {formatFitLabel(cut.fitMode, fitResolved)}
-                              </span>
-                              <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#141414]">
-                                {formatCutModeLabel(cut.mode, modeResolved)}
-                              </span>
-                              <span>
-                                {dims.width}×{dims.height}
-                              </span>
-                            </div>
+                          <div className="font-mono-tabular flex flex-wrap items-center gap-1.5 text-[11px] text-[#5C5954]">
+                            <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#C24515]">
+                              {formatFitLabel(item.fitMode, item.fitResolved)}
+                            </span>
+                            <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#141414]">
+                              {item.forcedExactReason
+                                ? 'Exact (mixed spec)'
+                                : formatCutModeLabel(item.mode, item.modeResolved)}
+                            </span>
+                            <span>
+                              {item.dims.width}×{item.dims.height}
+                            </span>
+                            <span>
+                              · {item.totalDuration > 0 ? formatDurationHuman(item.totalDuration) : '--'}
+                            </span>
                           </div>
+                        </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="text-[11px] text-[#5C5954] truncate">
+                          {item.sourceSummary}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Select
+                            value={item.layout}
+                            onChange={(e) =>
+                              handleOverrideChange(item, {
+                                layout: e.target.value as CutLayout,
+                              })
+                            }
+                            aria-label={`Override ratio for ${item.resolvedOutputName}`}
+                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                          >
+                            {RATIOS.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.id === 'original' ? 'Original' : r.id}
+                              </option>
+                            ))}
+                          </Select>
+
+                          <Select
+                            value={item.fitMode}
+                            onChange={(e) =>
+                              handleOverrideChange(item, {
+                                fitMode: e.target.value as FitModeSetting,
+                              })
+                            }
+                            aria-label={`Override fit for ${item.resolvedOutputName}`}
+                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                          >
+                            <option value="auto">Auto ({item.fitResolved})</option>
+                            <option value="none">None (fill frame, crops edges)</option>
+                            <option value="blur-pad">Blur-pad</option>
+                            <option value="letterbox">Letterbox</option>
+                            <option value="stretch">Stretch</option>
+                          </Select>
+
+                          {(item.fitResolved === 'none' || item.fitResolved === 'crop-fill') && (
                             <Select
-                              value={cut.layout}
+                              value={cutCrop}
                               onChange={(e) =>
-                                onUpdateCutOverride(cut.id, {
-                                  layout: e.target.value as CutLayout,
+                                handleOverrideChange(item, {
+                                  cropAlign: e.target.value as CropAlign,
                                 })
                               }
-                              aria-label={`Override ratio for ${cut.name}`}
+                              aria-label={`Override crop align for ${item.resolvedOutputName}`}
                               className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
                             >
-                              {RATIOS.map((r) => (
-                                <option key={r.id} value={r.id}>
-                                  {r.id === 'original' ? 'Original' : r.id}
+                              {CROP_GRID.map((g) => (
+                                <option key={g.id} value={g.id}>
+                                  Crop: {g.label}
                                 </option>
                               ))}
                             </Select>
+                          )}
 
-                            <Select
-                              value={cut.fitMode}
-                              onChange={(e) =>
-                                onUpdateCutOverride(cut.id, {
-                                  fitMode: e.target.value as FitModeSetting,
-                                })
-                              }
-                              aria-label={`Override fit for ${cut.name}`}
-                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
-                            >
-                              <option value="auto">
-                                Auto ({fitResolved})
-                              </option>
-                              <option value="none">None (fill frame, crops edges)</option>
-                              <option value="blur-pad">Blur-pad</option>
-                              <option value="letterbox">Letterbox</option>
-                              <option value="stretch">Stretch</option>
-                            </Select>
+                          <Select
+                            value={cutRes}
+                            onChange={(e) =>
+                              handleOverrideChange(item, {
+                                resolutionPreset: e.target.value as ResolutionPreset,
+                              })
+                            }
+                            aria-label={`Override resolution for ${item.resolvedOutputName}`}
+                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                          >
+                            <option value="highest">Highest</option>
+                            <option value="1080p">1080p</option>
+                            <option value="720p">720p</option>
+                            <option value="480p">480p</option>
+                            <option value="custom">Custom</option>
+                          </Select>
 
-                            {(fitResolved === 'none' || fitResolved === 'crop-fill') && (
-                              <Select
-                                value={cutCrop}
-                                onChange={(e) =>
-                                  onUpdateCutOverride(cut.id, {
-                                    cropAlign: e.target.value as CropAlign,
-                                  })
-                                }
-                                aria-label={`Override crop align for ${cut.name}`}
-                                className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
-                              >
-                                {CROP_GRID.map((g) => (
-                                  <option key={g.id} value={g.id}>
-                                    Crop: {g.label}
-                                  </option>
-                                ))}
-                              </Select>
-                            )}
-
-                            <Select
-                              value={cutRes}
-                              onChange={(e) =>
-                                onUpdateCutOverride(cut.id, {
-                                  resolutionPreset: e.target.value as ResolutionPreset,
-                                })
-                              }
-                              aria-label={`Override resolution for ${cut.name}`}
-                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
-                            >
-                              <option value="highest">Highest</option>
-                              <option value="1080p">1080p</option>
-                              <option value="720p">720p</option>
-                              <option value="480p">480p</option>
-                              <option value="custom">Custom</option>
-                            </Select>
-
-                            <Select
-                              value={cut.mode}
-                              onChange={(e) =>
-                                onUpdateCutOverride(cut.id, {
-                                  mode: e.target.value as CutModeSetting,
-                                })
-                              }
-                              aria-label={`Override cut mode for ${cut.name}`}
-                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
-                            >
-                              <option value="auto">
-                                Auto ({modeResolved === 'fast' ? 'Fast' : 'Exact'})
-                              </option>
-                              <option value="fast">Fast</option>
-                              <option value="exact">Exact</option>
-                            </Select>
-                          </div>
+                          <Select
+                            value={item.forcedExactReason ? 'exact' : item.mode}
+                            disabled={Boolean(item.forcedExactReason)}
+                            onChange={(e) =>
+                              handleOverrideChange(item, {
+                                mode: e.target.value as CutModeSetting,
+                              })
+                            }
+                            aria-label={`Override cut mode for ${item.resolvedOutputName}`}
+                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium disabled:opacity-60"
+                          >
+                            <option value="auto">
+                              Auto ({item.modeResolved === 'fast' ? 'Fast' : 'Exact'})
+                            </option>
+                            <option value="fast">Fast</option>
+                            <option value="exact">Exact</option>
+                          </Select>
                         </div>
-                      );
-                    },
-                  )
+
+                        {item.errors.length > 0 && (
+                          <div className="text-xs font-medium text-[#B42318]">
+                            {item.errors[0]}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
                 )}
               </div>
             )}
@@ -746,7 +942,7 @@ export function StepOutput({
           className="inline-flex min-h-[46px] shrink-0 items-center justify-center gap-2 rounded-full bg-[#F26B35] px-6 py-2.5 text-sm font-bold text-[#141414] transition-colors hover:bg-[#E05A24] disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
         >
           <Layers className="h-4 w-4" aria-hidden="true" />
-          <span>Add to queue ({cuts.length})</span>
+          <span>Add to queue ({compiledOutputs.length})</span>
         </button>
       </div>
     </div>

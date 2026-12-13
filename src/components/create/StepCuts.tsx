@@ -1,8 +1,10 @@
 import {
   AlertCircle,
   AlertTriangle,
+  ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUp,
   Check,
   ChevronDown,
   ChevronUp,
@@ -10,9 +12,11 @@ import {
   Eye,
   EyeOff,
   FileVideo,
+  Layers,
   Plus,
   Search,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -20,6 +24,7 @@ import { SourceVideo } from '../../types/app';
 import {
   DetectedCutsParseResult,
   EditableCut,
+  JoinedClipDraft,
   SrtCue,
   TargetCutParseItem,
 } from '../../utils/cutsParser';
@@ -28,6 +33,9 @@ import { formatDurationHuman, formatTimecode, parseTimestamp } from '../../utils
 import { NeedsAttentionPanel } from '../NeedsAttentionPanel';
 import Select from '../Select';
 import { UnifiedPreviewPlayer } from '../UnifiedPreviewPlayer';
+import { EvaluatedJoinedClipItem, JoinClipsComposer } from './JoinClipsComposer';
+import { MergedSequencePreview, SequencePreviewPart } from './MergedSequencePreview';
+import { GeneratedCutPayload, SmartGeneratorsPanel } from './SmartGeneratorsPanel';
 import { VideoCutsEntryTabs } from './VideoCutsEntryTabs';
 
 export interface EvaluatedCutItem {
@@ -91,10 +99,40 @@ interface StepCutsProps {
   onSrtCutNameChange: (val: string) => void;
   onAddCutFromSrt: () => void;
   exampleJson: string;
+  exampleJoinJson: string;
   exampleLines: string;
   exampleSrt: string;
   cuts: EditableCut[];
   evaluatedCuts: EvaluatedCutItem[];
+  cutOverlapWarnings: Map<string, string[]>;
+  outputCombineMode: 'separate' | 'merge';
+  onChangeOutputCombineMode: (mode: 'separate' | 'merge') => void;
+  mergedReelName: string;
+  onChangeMergedReelName: (name: string) => void;
+  canUndo: boolean;
+  undoLabel: string | null;
+  onUndo: () => void;
+  onAddGeneratedCuts: (payloads: GeneratedCutPayload[], summaryMessage: string) => void;
+  joinedClips: EvaluatedJoinedClipItem[];
+  onCreateJoinedClip: () => void;
+  onUpdateJoinedClipName: (clipId: string, name: string) => void;
+  onDuplicateJoinedClip: (clipId: string) => void;
+  onRemoveJoinedClip: (clipId: string) => void;
+  onAddJoinedPart: (clipId: string, fullVideo?: boolean) => void;
+  onUpdateJoinedPart: (
+    clipId: string,
+    partId: string,
+    patch: Partial<JoinedClipDraft['parts'][number]>,
+  ) => void;
+  onMoveJoinedPart: (clipId: string, partId: string, direction: -1 | 1) => void;
+  onDuplicateJoinedPart: (clipId: string, partId: string) => void;
+  onRemoveJoinedPart: (clipId: string, partId: string) => void;
+  onAssignSourceToJoinedPart: (
+    joinedClipId: string,
+    partId: string,
+    sourceId: string,
+    applyAllSameHint: boolean,
+  ) => void;
   blockedCount: number;
   blockedSummary: string | null;
   selectedCutIds: string[];
@@ -106,6 +144,7 @@ interface StepCutsProps {
   onClearAllCuts: () => void;
   onClickCutRow: (cut: EditableCut) => void;
   onUpdateCut: (cutId: string, patch: Partial<EditableCut>) => void;
+  onMoveCut: (cutId: string, direction: -1 | 1) => void;
   onUpdateSegment: (
     cutId: string,
     segId: string,
@@ -113,6 +152,7 @@ interface StepCutsProps {
     value: string,
   ) => void;
   onAddSegmentToCut: (cutId: string) => void;
+  onMoveSegmentInCut: (cutId: string, segId: string, direction: -1 | 1) => void;
   onRemoveSegmentFromCut: (cutId: string, segId: string) => void;
   onDuplicateCut: (cut: EditableCut) => void;
   onRemoveCut: (cutId: string) => void;
@@ -134,11 +174,16 @@ interface CutRowItemProps {
   indexInGroup: number;
   isSelected: boolean;
   isFocused: boolean;
+  overlapWarnings?: string[];
+  showOrderControls?: boolean;
+  canMoveUp?: boolean;
+  canMoveDown?: boolean;
   allowSourceReassign?: boolean;
   sourcePickerOptions?: SourceVideo[];
   onToggleCutSelection: (id: string) => void;
   onClickCutRow: (cut: EditableCut) => void;
   onUpdateCut: (cutId: string, patch: Partial<EditableCut>) => void;
+  onMoveCut?: (cutId: string, direction: -1 | 1) => void;
   onUpdateSegment: (
     cutId: string,
     segId: string,
@@ -146,6 +191,7 @@ interface CutRowItemProps {
     value: string,
   ) => void;
   onAddSegmentToCut: (cutId: string) => void;
+  onMoveSegmentInCut?: (cutId: string, segId: string, direction: -1 | 1) => void;
   onRemoveSegmentFromCut: (cutId: string, segId: string) => void;
   onDuplicateCut: (cut: EditableCut) => void;
   onRemoveCut: (cutId: string) => void;
@@ -156,13 +202,19 @@ function CutRowItem({
   indexInGroup,
   isSelected,
   isFocused,
+  overlapWarnings = [],
+  showOrderControls = false,
+  canMoveUp = false,
+  canMoveDown = false,
   allowSourceReassign = false,
   sourcePickerOptions = [],
   onToggleCutSelection,
   onClickCutRow,
   onUpdateCut,
+  onMoveCut,
   onUpdateSegment,
   onAddSegmentToCut,
+  onMoveSegmentInCut,
   onRemoveSegmentFromCut,
   onDuplicateCut,
   onRemoveCut,
@@ -237,6 +289,29 @@ function CutRowItem({
           {validation.totalDuration > 0 ? formatDurationHuman(validation.totalDuration) : '--'}
         </span>
 
+        {showOrderControls && onMoveCut && (
+          <>
+            <button
+              type="button"
+              disabled={!canMoveUp}
+              onClick={() => onMoveCut(cut.id, -1)}
+              aria-label={`Move ${cut.name} earlier in merge order`}
+              className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+            >
+              <ArrowUp className="h-3 w-3" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              disabled={!canMoveDown}
+              onClick={() => onMoveCut(cut.id, 1)}
+              aria-label={`Move ${cut.name} later in merge order`}
+              className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+            >
+              <ArrowDown className="h-3 w-3" aria-hidden="true" />
+            </button>
+          </>
+        )}
+
         <button
           type="button"
           onClick={() => onDuplicateCut(cut)}
@@ -289,14 +364,38 @@ function CutRowItem({
               className="font-mono-tabular min-h-[30px] w-[104px] shrink-0 rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
             />
             {cut.segments.length > 1 && (
-              <button
-                type="button"
-                onClick={() => onRemoveSegmentFromCut(cut.id, seg.id)}
-                aria-label="Remove segment"
-                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#B42318]"
-              >
-                <X className="h-3 w-3" aria-hidden="true" />
-              </button>
+              <>
+                {onMoveSegmentInCut && (
+                  <>
+                    <button
+                      type="button"
+                      disabled={segIdx === 0}
+                      onClick={() => onMoveSegmentInCut(cut.id, seg.id, -1)}
+                      aria-label={`Move segment #${segIdx + 1} up`}
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#141414] disabled:opacity-35"
+                    >
+                      <ArrowUp className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={segIdx === cut.segments.length - 1}
+                      onClick={() => onMoveSegmentInCut(cut.id, seg.id, 1)}
+                      aria-label={`Move segment #${segIdx + 1} down`}
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#141414] disabled:opacity-35"
+                    >
+                      <ArrowDown className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onRemoveSegmentFromCut(cut.id, seg.id)}
+                  aria-label="Remove segment"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#B42318]"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </>
             )}
           </div>
         ))}
@@ -313,6 +412,16 @@ function CutRowItem({
       {cut.matchReason && cut.matchStatus === 'matched' && (
         <div className="mt-2 flex justify-end">
           <span className="text-[11px] font-medium text-[#136F3E]">{cut.matchReason}</span>
+        </div>
+      )}
+
+      {overlapWarnings.length > 0 && (
+        <div
+          data-testid={`cut-overlap-warning-${cut.id}`}
+          className="mt-2 flex items-start gap-1.5 rounded-xl border border-[#F59E0B]/40 bg-[#FEF3C7] px-2.5 py-1.5 text-[11px] font-medium text-[#B45309]"
+        >
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="break-words">Overlap warning: {overlapWarnings.join(' · ')}</span>
         </div>
       )}
 
@@ -465,10 +574,31 @@ export function StepCuts({
   onSrtCutNameChange,
   onAddCutFromSrt,
   exampleJson,
+  exampleJoinJson,
   exampleLines,
   exampleSrt,
   cuts,
   evaluatedCuts,
+  cutOverlapWarnings,
+  outputCombineMode,
+  onChangeOutputCombineMode,
+  mergedReelName,
+  onChangeMergedReelName,
+  canUndo,
+  undoLabel,
+  onUndo,
+  onAddGeneratedCuts,
+  joinedClips,
+  onCreateJoinedClip,
+  onUpdateJoinedClipName,
+  onDuplicateJoinedClip,
+  onRemoveJoinedClip,
+  onAddJoinedPart,
+  onUpdateJoinedPart,
+  onMoveJoinedPart,
+  onDuplicateJoinedPart,
+  onRemoveJoinedPart,
+  onAssignSourceToJoinedPart,
   blockedCount,
   blockedSummary,
   selectedCutIds,
@@ -480,8 +610,10 @@ export function StepCuts({
   onClearAllCuts,
   onClickCutRow,
   onUpdateCut,
+  onMoveCut,
   onUpdateSegment,
   onAddSegmentToCut,
+  onMoveSegmentInCut,
   onRemoveSegmentFromCut,
   onDuplicateCut,
   onRemoveCut,
@@ -489,6 +621,7 @@ export function StepCuts({
   onBack,
   onNext,
 }: StepCutsProps) {
+  const [mergePreviewOpen, setMergePreviewOpen] = useState(false);
   const [cardDrafts, setCardDrafts] = useState<
     Record<string, { start: string; end: string; name: string; error?: string | null }>
   >({});
@@ -751,6 +884,14 @@ export function StepCuts({
           <span aria-hidden="true">·</span>
           <button
             type="button"
+            onClick={() => onPasteTextChange(exampleJoinJson)}
+            className="font-semibold text-[#141414] hover:underline"
+          >
+            Merged join JSON
+          </button>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
             onClick={() => onPasteTextChange(exampleLines)}
             className="font-medium text-[#141414] hover:underline"
           >
@@ -780,7 +921,8 @@ export function StepCuts({
       </div>
 
       <p className="mt-0.5 text-xs text-[#5C5954]">
-        Paste multi-file JSON with <code className="font-mono-tabular">&ldquo;input&rdquo;</code> keys (matched across your {selectedSources.length.toLocaleString()} selected videos), plain lines, or SRT subtitle text.
+        Paste <code className="font-mono-tabular">{`{label, start, end}`}</code>, merged{' '}
+        <code className="font-mono-tabular">{`{label, merge: true, parts: [...]}`}</code>, plain lines, or SRT subtitle text.
       </p>
 
       <textarea
@@ -788,7 +930,7 @@ export function StepCuts({
         rows={4}
         value={pasteText}
         onChange={(e) => onPasteTextChange(e.target.value)}
-        placeholder={`Paste multi-file JSON, "00:01:10 - 00:01:55 name" lines, or SRT text…`}
+        placeholder={`Paste JSON ({label, start, end} or {label, merge: true, parts: [...]}), "00:01:10 - 00:01:55 name" lines, or SRT text…`}
         className="font-mono-tabular mt-3 w-full rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-3.5 text-xs leading-relaxed text-[#141414] placeholder-[#78746E] focus:border-[#141414] focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
       />
 
@@ -812,9 +954,15 @@ export function StepCuts({
               className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#141414] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Add cuts</span>
+              <span>
+                {parsedInput.kind === 'json' && (parsedInput.joinedClips?.length ?? 0) > 0
+                  ? parsedInput.cuts.length > 0
+                    ? 'Add cuts & joins'
+                    : 'Add joined clips'
+                  : 'Add cuts'}
+              </span>
             </button>
-            {cuts.length > 0 && (
+            {(cuts.length > 0 || joinedClips.length > 0) && (
               <button
                 type="button"
                 onClick={() => onApplyParsedCuts('replace')}
@@ -918,8 +1066,21 @@ export function StepCuts({
     </div>
   );
 
+  const unresolvedJoinedPartsCount = useMemo(() => {
+    let n = 0;
+    for (const item of joinedClips) {
+      for (const p of item.clip.parts) {
+        if (p.matchStatus === 'ambiguous' || p.matchStatus === 'missing') n++;
+      }
+    }
+    return n;
+  }, [joinedClips]);
+
+  const rawJoinedClipsList = useMemo(() => joinedClips.map((j) => j.clip), [joinedClips]);
+
   const renderUnassignedCard = () => {
-    if (unassignedItems.length === 0) return null;
+    if (unassignedItems.length === 0 && unresolvedJoinedPartsCount === 0) return null;
+    const totalNeedsAttn = unassignedItems.length + unresolvedJoinedPartsCount;
     return (
       <div
         data-testid="unassigned-cuts-card"
@@ -928,44 +1089,50 @@ export function StepCuts({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-bold text-[#141414]">
-              Unassigned ({unassignedItems.length})
+              Needs assignment ({totalNeedsAttn})
             </h2>
             <p className="mt-0.5 text-xs text-[#5C5954]">
-              Cuts that did not match a video automatically. Confirm below or pick a source per row.
+              References that matched multiple filenames or could not match automatically. Pick the exact file below.
             </p>
           </div>
           <span className="shrink-0 font-mono-tabular rounded-full bg-[#FCECEC] px-3 py-1 text-xs font-semibold text-[#B42318]">
-            Needs assignment
+            Needs confirmation
           </span>
         </div>
 
         <NeedsAttentionPanel
           cuts={cuts}
-          sources={selectedSources.length > 0 ? selectedSources : allSources}
+          joinedClips={rawJoinedClipsList}
+          sources={allSources.length > 0 ? allSources : selectedSources}
           onAssignSourceToCut={onAssignSourceFromPanel}
+          onAssignSourceToJoinedPart={onAssignSourceToJoinedPart}
         />
 
-        <div className="space-y-2">
-          {unassignedItems.map((item, idx) => (
-            <CutRowItem
-              key={item.cut.id}
-              item={item}
-              indexInGroup={idx}
-              isSelected={selectedCutsSet.has(item.cut.id)}
-              isFocused={activeCutId === item.cut.id}
-              allowSourceReassign
-              sourcePickerOptions={sourcePickerOptions}
-              onToggleCutSelection={onToggleCutSelection}
-              onClickCutRow={handleRowClickWithPreview}
-              onUpdateCut={onUpdateCut}
-              onUpdateSegment={onUpdateSegment}
-              onAddSegmentToCut={onAddSegmentToCut}
-              onRemoveSegmentFromCut={onRemoveSegmentFromCut}
-              onDuplicateCut={onDuplicateCut}
-              onRemoveCut={onRemoveCut}
-            />
-          ))}
-        </div>
+        {unassignedItems.length > 0 && (
+          <div className="space-y-2">
+            {unassignedItems.map((item, idx) => (
+              <CutRowItem
+                key={item.cut.id}
+                item={item}
+                indexInGroup={idx}
+                isSelected={selectedCutsSet.has(item.cut.id)}
+                isFocused={activeCutId === item.cut.id}
+                overlapWarnings={cutOverlapWarnings.get(item.cut.id)}
+                allowSourceReassign
+                sourcePickerOptions={sourcePickerOptions}
+                onToggleCutSelection={onToggleCutSelection}
+                onClickCutRow={handleRowClickWithPreview}
+                onUpdateCut={onUpdateCut}
+                onUpdateSegment={onUpdateSegment}
+                onAddSegmentToCut={onAddSegmentToCut}
+                onMoveSegmentInCut={onMoveSegmentInCut}
+                onRemoveSegmentFromCut={onRemoveSegmentFromCut}
+                onDuplicateCut={onDuplicateCut}
+                onRemoveCut={onRemoveCut}
+              />
+            ))}
+          </div>
+        )}
       </div>
     );
   };
@@ -1191,11 +1358,13 @@ export function StepCuts({
                     indexInGroup={idx}
                     isSelected={selectedCutsSet.has(item.cut.id)}
                     isFocused={activeCutId === item.cut.id}
+                    overlapWarnings={cutOverlapWarnings.get(item.cut.id)}
                     onToggleCutSelection={onToggleCutSelection}
                     onClickCutRow={handleRowClickWithPreview}
                     onUpdateCut={onUpdateCut}
                     onUpdateSegment={onUpdateSegment}
                     onAddSegmentToCut={onAddSegmentToCut}
+                    onMoveSegmentInCut={onMoveSegmentInCut}
                     onRemoveSegmentFromCut={onRemoveSegmentFromCut}
                     onDuplicateCut={onDuplicateCut}
                     onRemoveCut={onRemoveCut}
@@ -1212,8 +1381,181 @@ export function StepCuts({
   const singleSource = selectedSources[0] ?? focusedSource;
   const singleVideoCuts = singleSource ? (cutsBySource.get(singleSource.id) ?? []) : [];
 
+  const mergedSequenceParts = useMemo<SequencePreviewPart[]>(() => {
+    const out: SequencePreviewPart[] = [];
+    for (const item of evaluatedCuts) {
+      if (!item.validation.valid) continue;
+      item.validation.parsedSegments.forEach((seg, segIdx) => {
+        out.push({
+          id: `${item.cut.id}_${segIdx}`,
+          label: item.cut.name || item.source?.name || 'Part',
+          source: item.source,
+          start: seg.start,
+          end: seg.end,
+        });
+      });
+    }
+    return out;
+  }, [evaluatedCuts]);
+
+  const mergedTotalDuration = useMemo(
+    () => mergedSequenceParts.reduce((s, p) => s + Math.max(0, p.end - p.start), 0),
+    [mergedSequenceParts],
+  );
+
+  const renderGlobalModeAndUndoBar = () => (
+    <div
+      data-testid="step-cuts-mode-bar"
+      className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 shadow-[var(--shadow-card)] space-y-3"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <div
+            role="group"
+            aria-label="Output combine mode"
+            className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeOutputCombineMode('separate')}
+              aria-pressed={outputCombineMode === 'separate'}
+              className={`min-h-[34px] rounded-full px-4 text-xs font-semibold whitespace-nowrap transition-colors ${
+                outputCombineMode === 'separate'
+                  ? 'bg-[#141414] text-white'
+                  : 'text-[#5C5954] hover:text-[#141414]'
+              }`}
+            >
+              Separate files
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeOutputCombineMode('merge')}
+              aria-pressed={outputCombineMode === 'merge'}
+              className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap transition-colors ${
+                outputCombineMode === 'merge'
+                  ? 'bg-[#141414] text-white'
+                  : 'text-[#5C5954] hover:text-[#141414]'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+              <span>Merge into one</span>
+            </button>
+          </div>
+
+          {outputCombineMode === 'merge' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={mergedReelName}
+                onChange={(e) => onChangeMergedReelName(e.target.value)}
+                placeholder="Merged output name"
+                aria-label="Merged output filename"
+                className="min-h-[34px] w-48 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] focus:border-[#141414] focus:bg-white focus-visible:outline-none"
+              />
+              <span className="font-mono-tabular rounded-full bg-[#FFF1EB] px-3 py-1 text-xs font-bold text-[#C24515]">
+                {mergedSequenceParts.length} {mergedSequenceParts.length === 1 ? 'part' : 'parts'} ·{' '}
+                {mergedTotalDuration > 0 ? formatDurationHuman(mergedTotalDuration) : '--'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setMergePreviewOpen((o) => !o)}
+                aria-pressed={mergePreviewOpen}
+                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
+                  mergePreviewOpen
+                    ? 'border-[#141414] bg-[#141414] text-white'
+                    : 'border-[var(--border-hairline)] bg-white text-[#141414] hover:border-[#141414]'
+                }`}
+              >
+                {mergePreviewOpen ? (
+                  <>
+                    <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Hide merged preview</span>
+                  </>
+                ) : (
+                  <>
+                    <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Preview merged order</span>
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </div>
+
+        <button
+          type="button"
+          disabled={!canUndo}
+          onClick={onUndo}
+          title={undoLabel ? `Undo: ${undoLabel} (Ctrl/Cmd+Z)` : 'Nothing to undo yet'}
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{undoLabel ? `Undo (${undoLabel})` : 'Undo'}</span>
+        </button>
+      </div>
+
+      {outputCombineMode === 'merge' && cuts.length > 0 && (
+        <div className="space-y-2 border-t border-[var(--border-hairline)] pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#5C5954]">
+              Merged playback order ({evaluatedCuts.length} staged):
+            </span>
+            <span className="text-[11px] text-[#78746E]">
+              Use arrows to reorder before encoding into one continuous clip
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {evaluatedCuts.map((item, idx) => (
+              <div
+                key={item.cut.id}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] pl-3 pr-1.5 py-1 text-xs"
+              >
+                <span className="font-mono-tabular font-bold text-[#C24515]">#{idx + 1}</span>
+                <span className="max-w-[140px] truncate font-semibold text-[#141414]">
+                  {item.cut.name}
+                </span>
+                <span className="font-mono-tabular text-[11px] text-[#78746E]">
+                  {item.validation.totalDuration > 0
+                    ? formatDurationHuman(item.validation.totalDuration)
+                    : '--'}
+                </span>
+                <button
+                  type="button"
+                  disabled={idx === 0}
+                  onClick={() => onMoveCut(item.cut.id, -1)}
+                  aria-label={`Move ${item.cut.name} earlier`}
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+                >
+                  <ArrowUp className="h-3 w-3 -rotate-90" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  disabled={idx === evaluatedCuts.length - 1}
+                  onClick={() => onMoveCut(item.cut.id, 1)}
+                  aria-label={`Move ${item.cut.name} later`}
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+                >
+                  <ArrowDown className="h-3 w-3 -rotate-90" aria-hidden="true" />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          {mergePreviewOpen && (
+            <MergedSequencePreview
+              title={mergedReelName || 'Merged reel'}
+              parts={mergedSequenceParts}
+              onClose={() => setMergePreviewOpen(false)}
+            />
+          )}
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="space-y-6 pb-24">
+      {renderGlobalModeAndUndoBar()}
       {selectionMode === 'single' && (
         <div className="space-y-6">
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
@@ -1312,6 +1654,13 @@ export function StepCuts({
             </div>
           </div>
 
+          <SmartGeneratorsPanel
+            focusedSource={singleSource}
+            selectedSources={selectedSources}
+            currentTime={currentTime}
+            onAddGeneratedCuts={onAddGeneratedCuts}
+          />
+
           {renderUnassignedCard()}
 
           <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-4">
@@ -1364,11 +1713,17 @@ export function StepCuts({
                     indexInGroup={idx}
                     isSelected={selectedCutsSet.has(item.cut.id)}
                     isFocused={activeCutId === item.cut.id}
+                    overlapWarnings={cutOverlapWarnings.get(item.cut.id)}
+                    showOrderControls={outputCombineMode === 'merge'}
+                    canMoveUp={idx > 0}
+                    canMoveDown={idx < singleVideoCuts.length - 1}
                     onToggleCutSelection={onToggleCutSelection}
                     onClickCutRow={handleRowClickWithPreview}
                     onUpdateCut={onUpdateCut}
+                    onMoveCut={onMoveCut}
                     onUpdateSegment={onUpdateSegment}
                     onAddSegmentToCut={onAddSegmentToCut}
+                    onMoveSegmentInCut={onMoveSegmentInCut}
                     onRemoveSegmentFromCut={onRemoveSegmentFromCut}
                     onDuplicateCut={onDuplicateCut}
                     onRemoveCut={onRemoveCut}
@@ -1377,6 +1732,21 @@ export function StepCuts({
               </div>
             )}
           </div>
+
+          <JoinClipsComposer
+            joinedClips={joinedClips}
+            sourcePickerOptions={sourcePickerOptions}
+            focusedSource={singleSource}
+            onCreateJoinedClip={onCreateJoinedClip}
+            onUpdateJoinedClipName={onUpdateJoinedClipName}
+            onDuplicateJoinedClip={onDuplicateJoinedClip}
+            onRemoveJoinedClip={onRemoveJoinedClip}
+            onAddJoinedPart={onAddJoinedPart}
+            onUpdateJoinedPart={onUpdateJoinedPart}
+            onMoveJoinedPart={onMoveJoinedPart}
+            onDuplicateJoinedPart={onDuplicateJoinedPart}
+            onRemoveJoinedPart={onRemoveJoinedPart}
+          />
         </div>
       )}
 
@@ -1412,6 +1782,13 @@ export function StepCuts({
             </div>
           </div>
 
+          <SmartGeneratorsPanel
+            focusedSource={focusedSource}
+            selectedSources={selectedSources}
+            currentTime={currentTime}
+            onAddGeneratedCuts={onAddGeneratedCuts}
+          />
+
           {renderUnassignedCard()}
           {renderBulkActionsToolbar()}
 
@@ -1435,6 +1812,21 @@ export function StepCuts({
               );
             })}
           </div>
+
+          <JoinClipsComposer
+            joinedClips={joinedClips}
+            sourcePickerOptions={sourcePickerOptions}
+            focusedSource={focusedSource}
+            onCreateJoinedClip={onCreateJoinedClip}
+            onUpdateJoinedClipName={onUpdateJoinedClipName}
+            onDuplicateJoinedClip={onDuplicateJoinedClip}
+            onRemoveJoinedClip={onRemoveJoinedClip}
+            onAddJoinedPart={onAddJoinedPart}
+            onUpdateJoinedPart={onUpdateJoinedPart}
+            onMoveJoinedPart={onMoveJoinedPart}
+            onDuplicateJoinedPart={onDuplicateJoinedPart}
+            onRemoveJoinedPart={onRemoveJoinedPart}
+          />
         </div>
       )}
 
@@ -1482,6 +1874,13 @@ export function StepCuts({
               )}
             </div>
           )}
+
+          <SmartGeneratorsPanel
+            focusedSource={focusedSource}
+            selectedSources={selectedSources}
+            currentTime={currentTime}
+            onAddGeneratedCuts={onAddGeneratedCuts}
+          />
 
           {renderUnassignedCard()}
           {renderBulkActionsToolbar()}
@@ -1595,6 +1994,21 @@ export function StepCuts({
               </div>
             </div>
           )}
+
+          <JoinClipsComposer
+            joinedClips={joinedClips}
+            sourcePickerOptions={sourcePickerOptions}
+            focusedSource={focusedSource}
+            onCreateJoinedClip={onCreateJoinedClip}
+            onUpdateJoinedClipName={onUpdateJoinedClipName}
+            onDuplicateJoinedClip={onDuplicateJoinedClip}
+            onRemoveJoinedClip={onRemoveJoinedClip}
+            onAddJoinedPart={onAddJoinedPart}
+            onUpdateJoinedPart={onUpdateJoinedPart}
+            onMoveJoinedPart={onMoveJoinedPart}
+            onDuplicateJoinedPart={onDuplicateJoinedPart}
+            onRemoveJoinedPart={onRemoveJoinedPart}
+          />
         </div>
       )}
 

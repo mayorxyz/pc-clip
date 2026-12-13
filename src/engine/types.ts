@@ -98,7 +98,11 @@ export interface VideoProbeResult {
   fps?: number;
   hasAudio: boolean;
   codec?: string;
+  pixelFormat?: string;
+  rotation?: 0 | 90 | 180 | 270;
   audioCodec?: string;
+  audioSampleRate?: number;
+  audioChannels?: number;
   browserPlayable: boolean;
   readable: boolean;
   warning?: string;
@@ -125,6 +129,15 @@ export interface AudioEncodeOptions {
   bitrate?: '96k' | '128k' | '192k' | '320k';
 }
 
+export interface CutPartSpec {
+  sourceId: string;
+  sourcePath: string;
+  sourceFile?: File;
+  sourceProbe?: VideoProbeResult;
+  start: number;
+  end: number;
+}
+
 export interface CutJobInput {
   id: string;
   sourceId: string;
@@ -134,8 +147,11 @@ export interface CutJobInput {
   outputName: string;
   outputPath?: string;
   segments: Segment[];
+  /** Ordered multi-source or same-source parts for merge/join exports */
+  parts?: CutPartSpec[];
   mode: ResolvedCutMode;
   requestedMode?: CutModeSetting;
+  forcedExactReason?: string;
   layout: CutLayout;
   fitMode?: FitModeSetting;
   cropAlign?: CropAlign;
