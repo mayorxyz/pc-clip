@@ -188,7 +188,7 @@ export default function Select({
               width: position.width,
               zIndex: 1000,
             }}
-            className="max-h-72 overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-white p-1.5 shadow-[0_12px_32px_rgba(20,20,20,0.16)]"
+            className="max-h-72 overflow-y-auto rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.28)]"
           >
             {options.map((option) => {
               const isSelected = option.value === selectedValue;
@@ -202,8 +202,8 @@ export default function Select({
                   onClick={() => choose(option)}
                   className={`flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
                     isSelected
-                      ? 'bg-[#F6F4F0] text-[#141414]'
-                      : 'text-[#5C5954] hover:bg-[#F6F4F0] hover:text-[#141414]'
+                      ? 'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-input)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   <span className="min-w-0 truncate">{option.label}</span>

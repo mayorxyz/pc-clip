@@ -77,10 +77,10 @@ export function JoinClipsComposer({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-base font-bold text-[#141414]">
+          <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
             Join Clips ({joinedClips.length})
           </h2>
-          <p className="mt-0.5 text-xs text-[#5C5954]">
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
             Combine ranges or whole files from one or multiple videos into a single joined clip.
           </p>
         </div>
@@ -88,15 +88,15 @@ export function JoinClipsComposer({
         <button
           type="button"
           onClick={onCreateJoinedClip}
-          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#141414] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 py-1.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
         >
-          <Layers className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+          <Layers className="h-3.5 w-3.5 text-[var(--btn-primary-accent)]" aria-hidden="true" />
           <span>New joined clip</span>
         </button>
       </div>
 
       {joinedClips.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[#F6F4F0] px-4 py-5 text-center text-xs text-[#5C5954]">
+        <div className="rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 py-5 text-center text-xs text-[var(--text-secondary)]">
           No joined clips yet. Click <strong>New joined clip</strong> above or paste{' '}
           <code className="font-mono-tabular">{`{"label":"highlight","merge":true,"parts":[...]}`}</code>
           .
@@ -122,13 +122,13 @@ export function JoinClipsComposer({
                 data-testid={`joined-clip-card-${clip.id}`}
                 className={`rounded-3xl border p-4 space-y-3 ${
                   hasErrors
-                    ? 'border-[#B42318]/45 bg-[#FCECEC]/35'
-                    : 'border-[var(--border-hairline)] bg-[#F6F4F0]'
+                    ? 'border-[var(--status-err-text)]/45 bg-[var(--status-err-bg)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-input)]'
                 }`}
               >
                 {/* Joined Clip Header */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono-tabular shrink-0 text-xs font-bold text-[#78746E]">
+                  <span className="font-mono-tabular shrink-0 text-xs font-bold text-[var(--text-muted)]">
                     JOIN #{idx + 1}
                   </span>
                   <input
@@ -136,10 +136,10 @@ export function JoinClipsComposer({
                     value={clip.name}
                     onChange={(e) => onUpdateJoinedClipName(clip.id, e.target.value)}
                     aria-label={`Joined clip ${idx + 1} name`}
-                    className="min-h-[34px] min-w-[140px] flex-1 rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs font-bold text-[#141414]"
+                    className="min-h-[34px] min-w-[140px] flex-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 text-xs font-bold text-[var(--text-primary)]"
                   />
 
-                  <span className="font-mono-tabular shrink-0 text-xs font-bold text-[#141414]">
+                  <span className="font-mono-tabular shrink-0 text-xs font-bold text-[var(--text-primary)]">
                     {clip.parts.length} {clip.parts.length === 1 ? 'part' : 'parts'} ·{' '}
                     {validation.totalDuration > 0
                       ? formatDurationHuman(validation.totalDuration)
@@ -152,8 +152,8 @@ export function JoinClipsComposer({
                     aria-pressed={previewOpen}
                     className={`inline-flex min-h-[32px] shrink-0 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
                       previewOpen
-                        ? 'border-[#141414] bg-[#141414] text-white'
-                        : 'border-[var(--border-hairline)] bg-white text-[#141414] hover:border-[#141414]'
+                        ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                     }`}
                   >
                     {previewOpen ? (
@@ -173,7 +173,7 @@ export function JoinClipsComposer({
                     type="button"
                     onClick={() => onDuplicateJoinedClip(clip.id)}
                     aria-label={`Duplicate joined clip ${clip.name}`}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                   >
                     <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -182,7 +182,7 @@ export function JoinClipsComposer({
                     type="button"
                     onClick={() => onRemoveJoinedClip(clip.id)}
                     aria-label={`Delete joined clip ${clip.name}`}
-                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#B42318]"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--status-err-text)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -190,7 +190,7 @@ export function JoinClipsComposer({
 
                 {/* Spec Notice (if differing stream formats/sizes/FPS) */}
                 {validation.specInspection.anyMismatch && (
-                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#F26B35]/35 bg-[#FFF1EB] px-3.5 py-2 text-xs text-[#C24515]">
+                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#F26B35]/35 bg-[var(--accent-soft)] px-3.5 py-2 text-xs text-[var(--accent-text)]">
                     <Film className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span className="font-semibold">
                       Mixed specs across parts ({validation.specInspection.reasons.join(' · ')}) — Exact re-encode required.
@@ -200,7 +200,7 @@ export function JoinClipsComposer({
 
                 {/* Non-blocking overlap warnings */}
                 {overlapWarnings.length > 0 && (
-                  <div className="flex flex-wrap items-start gap-2 rounded-2xl border border-[#F59E0B]/40 bg-[#FEF3C7] px-3.5 py-2 text-xs text-[#B45309]">
+                  <div className="flex flex-wrap items-start gap-2 rounded-2xl border border-[#F59E0B]/40 bg-[var(--status-warn-bg)] px-3.5 py-2 text-xs text-[var(--status-warn-text)]">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <div className="space-y-0.5 font-medium">
                       {overlapWarnings.map((w, wIdx) => (
@@ -230,12 +230,14 @@ export function JoinClipsComposer({
                     return (
                       <div
                         key={part.id}
-                        className={`rounded-2xl border bg-white p-3 space-y-2 ${
-                          partErr ? 'border-[#B42318]/45' : 'border-[var(--border-hairline)]'
+                        className={`rounded-2xl border bg-[var(--bg-card)] p-3 space-y-2 ${
+                          partErr
+                            ? 'border-[var(--status-err-text)]/45'
+                            : 'border-[var(--border-hairline)]'
                         }`}
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono-tabular shrink-0 text-[11px] font-bold text-[#78746E]">
+                          <span className="font-mono-tabular shrink-0 text-[11px] font-bold text-[var(--text-muted)]">
                             #{pIdx + 1}
                           </span>
 
@@ -249,7 +251,7 @@ export function JoinClipsComposer({
                               })
                             }
                             aria-label={`Source video for part ${pIdx + 1}`}
-                            className="min-h-[32px] min-w-[160px] flex-1 max-w-[240px] rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-2.5 text-xs font-medium text-[#141414]"
+                            className="min-h-[32px] min-w-[160px] flex-1 max-w-[240px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 text-xs font-medium text-[var(--text-primary)]"
                           >
                             {!part.sourceVideoId && (
                               <option value="">
@@ -273,7 +275,7 @@ export function JoinClipsComposer({
                             ))}
                           </Select>
 
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-2.5 py-1 text-[11px] font-semibold text-[#141414]">
+                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1 text-[11px] font-semibold text-[var(--text-primary)]">
                             <input
                               type="checkbox"
                               checked={Boolean(part.fullVideo)}
@@ -282,13 +284,13 @@ export function JoinClipsComposer({
                                   fullVideo: e.target.checked,
                                 })
                               }
-                              className="h-3 w-3 accent-[#141414]"
+                              className="h-3 w-3 accent-[#F26B35]"
                             />
                             <span>Full file</span>
                           </label>
 
                           {part.fullVideo ? (
-                            <span className="font-mono-tabular text-xs font-medium text-[#5C5954]">
+                            <span className="font-mono-tabular text-xs font-medium text-[var(--text-secondary)]">
                               00:00:00 →{' '}
                               {selectedSrc?.duration
                                 ? formatDurationHuman(selectedSrc.duration)
@@ -305,9 +307,9 @@ export function JoinClipsComposer({
                                   })
                                 }
                                 aria-label={`Part ${pIdx + 1} start`}
-                                className="font-mono-tabular min-h-[30px] w-[104px] rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-2.5 text-xs text-[#141414]"
+                                className="font-mono-tabular min-h-[30px] w-[104px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 text-xs text-[var(--text-primary)]"
                               />
-                              <span className="text-xs text-[#78746E]">→</span>
+                              <span className="text-xs text-[var(--text-muted)]">→</span>
                               <input
                                 type="text"
                                 value={part.endText}
@@ -317,7 +319,7 @@ export function JoinClipsComposer({
                                   })
                                 }
                                 aria-label={`Part ${pIdx + 1} end`}
-                                className="font-mono-tabular min-h-[30px] w-[104px] rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-2.5 text-xs text-[#141414]"
+                                className="font-mono-tabular min-h-[30px] w-[104px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 text-xs text-[var(--text-primary)]"
                               />
                             </div>
                           )}
@@ -328,7 +330,7 @@ export function JoinClipsComposer({
                               disabled={pIdx === 0}
                               onClick={() => onMoveJoinedPart(clip.id, part.id, -1)}
                               aria-label={`Move part ${pIdx + 1} up`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
                             >
                               <ArrowUp className="h-3 w-3" aria-hidden="true" />
                             </button>
@@ -337,7 +339,7 @@ export function JoinClipsComposer({
                               disabled={pIdx === clip.parts.length - 1}
                               onClick={() => onMoveJoinedPart(clip.id, part.id, 1)}
                               aria-label={`Move part ${pIdx + 1} down`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
                             >
                               <ArrowDown className="h-3 w-3" aria-hidden="true" />
                             </button>
@@ -345,7 +347,7 @@ export function JoinClipsComposer({
                               type="button"
                               onClick={() => onDuplicateJoinedPart(clip.id, part.id)}
                               aria-label={`Duplicate part ${pIdx + 1}`}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                             >
                               <Copy className="h-3 w-3" aria-hidden="true" />
                             </button>
@@ -354,7 +356,7 @@ export function JoinClipsComposer({
                                 type="button"
                                 onClick={() => onRemoveJoinedPart(clip.id, part.id)}
                                 aria-label={`Delete part ${pIdx + 1}`}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#B42318]"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--status-err-text)]"
                               >
                                 <Trash2 className="h-3 w-3" aria-hidden="true" />
                               </button>
@@ -363,14 +365,14 @@ export function JoinClipsComposer({
                         </div>
 
                         {pWarns.length > 0 && (
-                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[#B45309]">
+                          <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--status-warn-text)]">
                             <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>{pWarns.join(' · ')}</span>
                           </div>
                         )}
 
                         {partErr && (
-                          <div className="flex items-center gap-1.5 text-xs font-medium text-[#B42318]">
+                          <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--status-err-text)]">
                             <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>{partErr}</span>
                           </div>
@@ -384,7 +386,7 @@ export function JoinClipsComposer({
                   <button
                     type="button"
                     onClick={() => onAddJoinedPart(clip.id, false)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#C24515] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--accent-text)] hover:underline"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Add range part</span>
@@ -392,7 +394,7 @@ export function JoinClipsComposer({
                   <button
                     type="button"
                     onClick={() => onAddJoinedPart(clip.id, true)}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#141414] hover:underline"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[var(--text-primary)] hover:underline"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>Add full video</span>
@@ -400,7 +402,7 @@ export function JoinClipsComposer({
                 </div>
 
                 {hasErrors && validation.errors.length > 0 && !clip.parts.some((_, i) => validation.evaluatedParts[i]?.error) && (
-                  <div className="flex items-center gap-1.5 text-xs font-medium text-[#B42318]">
+                  <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--status-err-text)]">
                     <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>{validation.errors[0]}</span>
                   </div>

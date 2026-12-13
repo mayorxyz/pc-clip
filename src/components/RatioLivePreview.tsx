@@ -182,16 +182,18 @@ export function RatioLivePreview({
 
   if (finishedClip) {
     return (
-      <div className="rounded-2xl border border-[#136F3E]/30 bg-[#F6F4F0] p-4 space-y-3">
+      <div className="rounded-2xl border border-[#136F3E]/30 bg-[var(--bg-input)] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <span className="text-[11px] font-semibold text-[#136F3E]">Output clip complete</span>
-            <h3 className="text-sm font-bold text-[#141414]">{finishedClip.fileName}</h3>
+            <span className="text-[11px] font-semibold text-[var(--status-ok-text)]">
+              Output clip complete
+            </span>
+            <h3 className="text-sm font-bold text-[var(--text-primary)]">{finishedClip.fileName}</h3>
           </div>
           <button
             type="button"
             onClick={onDismissFinishedClip}
-            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-medium text-[#141414] hover:bg-[#EFECE6]"
+            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
           >
             <RotateCcw className="h-3 w-3" aria-hidden="true" />
             <span>Back to draft preview</span>
@@ -235,14 +237,14 @@ export function RatioLivePreview({
   const objectPos = isCropping ? CROP_OBJECT_POSITION[cropAlign] : '50% 50%';
 
   return (
-    <div className="rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-4 space-y-3">
+    <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <div className="text-xs font-semibold text-[#141414]">
+          <div className="text-xs font-semibold text-[var(--text-primary)]">
             Live CSS preview ·{' '}
-            <span className="font-mono-tabular text-[#C24515]">{effectiveRatioText}</span>
+            <span className="font-mono-tabular text-[var(--accent-text)]">{effectiveRatioText}</span>
           </div>
-          <div className="font-mono-tabular mt-0.5 text-[11px] text-[#5C5954]">
+          <div className="font-mono-tabular mt-0.5 text-[11px] text-[var(--text-secondary)]">
             {fitLabel}
             {isCropping ? ` (${cropAlign})` : ''} · {modeLabel}
             {sourceName ? ` · ${sourceName}` : ''} · {formatTimecode(start, false)} →{' '}
@@ -254,7 +256,7 @@ export function RatioLivePreview({
           <button
             type="button"
             onClick={toggleSegmentPlayback}
-            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#141414] px-3.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
           >
             {segmentPlaying ? (
               <>
@@ -263,7 +265,7 @@ export function RatioLivePreview({
               </>
             ) : (
               <>
-                <Play className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                <Play className="h-3.5 w-3.5 text-[var(--btn-primary-accent)]" aria-hidden="true" />
                 <span>Preview segment</span>
               </>
             )}
@@ -276,8 +278,8 @@ export function RatioLivePreview({
           data-testid="preview-crop-notice"
           className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 text-xs font-semibold ${
             noneCropInfo.crops
-              ? 'border-[#F26B35]/35 bg-[#FFF1EB] text-[#C24515]'
-              : 'border-[var(--border-hairline)] bg-white text-[#5C5954]'
+              ? 'border-[#F26B35]/35 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+              : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
           }`}
         >
           <span>{noneCropInfo.label}</span>
@@ -288,7 +290,7 @@ export function RatioLivePreview({
       )}
 
       {targetDims.upscaled && (
-        <div className="flex items-center gap-2 rounded-2xl border border-[#F26B35]/35 bg-[#FFF1EB] px-3 py-2 text-xs text-[#C24515]">
+        <div className="flex items-center gap-2 rounded-2xl border border-[#F26B35]/35 bg-[var(--accent-soft)] px-3 py-2 text-xs text-[var(--accent-text)]">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>
             Upscaling from{' '}
@@ -305,7 +307,7 @@ export function RatioLivePreview({
       )}
 
       {/* CSS Aspect & Fit Container */}
-      <div className="flex items-center justify-center rounded-xl bg-[#141414] p-3">
+      <div className="flex items-center justify-center rounded-xl bg-[#141414] p-3 border border-[var(--border-hairline)]">
         {sourceUrl && browserPlayable ? (
           <div
             className="relative max-h-[260px] overflow-hidden rounded-lg shadow-inner"

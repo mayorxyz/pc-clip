@@ -195,18 +195,20 @@ export function UnifiedPreviewPlayer({
       <div>
         <div className="mb-2 flex flex-col gap-1 @md:flex-row @md:items-end @md:justify-between @md:gap-4">
           <div>
-            <div className="text-xs font-medium text-[#78746E]">Playhead</div>
-            <div className="font-mono-tabular text-xl font-bold text-[#141414] @md:text-2xl">
+            <div className="text-xs font-medium text-[var(--text-muted)]">Playhead</div>
+            <div className="font-mono-tabular text-xl font-bold text-[var(--text-primary)] @md:text-2xl">
               {formatTimecode(currentTime, true)}
-              <span className="ml-2 whitespace-nowrap text-xs font-normal text-[#78746E] @md:text-sm">
+              <span className="ml-2 whitespace-nowrap text-xs font-normal text-[var(--text-muted)] @md:text-sm">
                 / {formatTimecode(duration, true)}
               </span>
             </div>
           </div>
           {source && (
             <div className="text-right @max-md:text-left">
-              <div className="text-xs text-[#78746E] truncate max-w-[200px]">{source.name}</div>
-              <div className="font-mono-tabular text-xs font-semibold text-[#5C5954]">
+              <div className="text-xs text-[var(--text-muted)] truncate max-w-[200px]">
+                {source.name}
+              </div>
+              <div className="font-mono-tabular text-xs font-semibold text-[var(--text-secondary)]">
                 {source.width ?? '--'}×{source.height ?? '--'}
                 {source.hasAudio === false ? ' · Silent' : ''}
               </div>
@@ -215,7 +217,7 @@ export function UnifiedPreviewPlayer({
         </div>
 
         <div className="relative flex h-7 items-center">
-          <div className="pointer-events-none absolute inset-x-0 h-2 rounded-full bg-[#EFECE6]">
+          <div className="pointer-events-none absolute inset-x-0 h-2 rounded-full bg-[var(--bg-subtle)]">
             {duration > 0 && endPercent > startPercent && (
               <div
                 className="absolute top-0 h-2 rounded-full bg-[#F26B35]/60"
@@ -246,7 +248,7 @@ export function UnifiedPreviewPlayer({
           type="button"
           disabled={!source || source.status === 'unreadable'}
           onClick={onTogglePlayPause}
-          className="inline-flex min-h-[42px] min-w-[110px] items-center justify-center gap-2 rounded-full bg-[#141414] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+          className="inline-flex min-h-[42px] min-w-[110px] items-center justify-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-5 py-2 text-xs font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
         >
           {isPlaying ? (
             <>
@@ -266,7 +268,7 @@ export function UnifiedPreviewPlayer({
           disabled={!source}
           onClick={() => onNudge(-1)}
           title="Nudge -1s (Left Arrow or J)"
-          className="inline-flex min-h-[42px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6] disabled:opacity-40"
+          className="inline-flex min-h-[42px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40"
         >
           <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="font-mono-tabular">-1s</span>
@@ -276,7 +278,7 @@ export function UnifiedPreviewPlayer({
           disabled={!source}
           onClick={() => onNudge(-0.1)}
           title="Nudge -0.1s (, or Shift+Left)"
-          className="font-mono-tabular inline-flex min-h-[42px] items-center rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6] disabled:opacity-40"
+          className="font-mono-tabular inline-flex min-h-[42px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40"
         >
           -0.1s
         </button>
@@ -285,7 +287,7 @@ export function UnifiedPreviewPlayer({
           disabled={!source}
           onClick={() => onNudge(0.1)}
           title="Nudge +0.1s (. or Shift+Right)"
-          className="font-mono-tabular inline-flex min-h-[42px] items-center rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6] disabled:opacity-40"
+          className="font-mono-tabular inline-flex min-h-[42px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40"
         >
           +0.1s
         </button>
@@ -294,7 +296,7 @@ export function UnifiedPreviewPlayer({
           disabled={!source}
           onClick={() => onNudge(1)}
           title="Nudge +1s (Right Arrow or L)"
-          className="inline-flex min-h-[42px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6] disabled:opacity-40"
+          className="inline-flex min-h-[42px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-40"
         >
           <span className="font-mono-tabular">+1s</span>
           <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -304,10 +306,10 @@ export function UnifiedPreviewPlayer({
       {/* Start / End / Add Cut */}
       <div className="border-t border-[var(--border-hairline)] pt-4">
         <div className="grid grid-cols-1 gap-3 @md:grid-cols-12 @md:items-end">
-          <div className="@md:col-span-4 rounded-2xl bg-[#F6F4F0] p-3">
-            <div className="flex items-center justify-between text-xs text-[#78746E]">
+          <div className="@md:col-span-4 rounded-2xl bg-[var(--bg-input)] p-3">
+            <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
               <span>In point</span>
-              <kbd className="font-mono-tabular rounded bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[#141414]">
+              <kbd className="font-mono-tabular rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]">
                 I
               </kbd>
             </div>
@@ -315,7 +317,7 @@ export function UnifiedPreviewPlayer({
               type="button"
               disabled={!source}
               onClick={() => onSeek(draftStart)}
-              className="font-mono-tabular mt-1 block text-lg font-bold text-[#141414] hover:text-[#C24515] disabled:opacity-40"
+              className="font-mono-tabular mt-1 block text-lg font-bold text-[var(--text-primary)] hover:text-[var(--accent-text)] disabled:opacity-40"
             >
               {formatTimecode(draftStart, true)}
             </button>
@@ -324,17 +326,17 @@ export function UnifiedPreviewPlayer({
               disabled={!source}
               onClick={onSetStartHere}
               aria-label="Mark In (shortcut I)"
-              className="mt-2 inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] disabled:opacity-40"
+              className="mt-2 inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40"
             >
               <span>Mark In</span>
-              <span className="font-mono-tabular text-[11px] text-[#78746E]">(I)</span>
+              <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">(I)</span>
             </button>
           </div>
 
-          <div className="@md:col-span-4 rounded-2xl bg-[#F6F4F0] p-3">
-            <div className="flex items-center justify-between text-xs text-[#78746E]">
+          <div className="@md:col-span-4 rounded-2xl bg-[var(--bg-input)] p-3">
+            <div className="flex items-center justify-between text-xs text-[var(--text-muted)]">
               <span>Out point</span>
-              <kbd className="font-mono-tabular rounded bg-white px-1.5 py-0.5 text-[11px] font-semibold text-[#141414]">
+              <kbd className="font-mono-tabular rounded bg-[var(--bg-card)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--text-primary)]">
                 O
               </kbd>
             </div>
@@ -342,7 +344,7 @@ export function UnifiedPreviewPlayer({
               type="button"
               disabled={!source}
               onClick={() => onSeek(draftEnd)}
-              className="font-mono-tabular mt-1 block text-lg font-bold text-[#141414] hover:text-[#C24515] disabled:opacity-40"
+              className="font-mono-tabular mt-1 block text-lg font-bold text-[var(--text-primary)] hover:text-[var(--accent-text)] disabled:opacity-40"
             >
               {formatTimecode(draftEnd, true)}
             </button>
@@ -351,10 +353,10 @@ export function UnifiedPreviewPlayer({
               disabled={!source}
               onClick={onSetEndHere}
               aria-label="Mark Out (shortcut O)"
-              className="mt-2 inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] disabled:opacity-40"
+              className="mt-2 inline-flex min-h-[36px] w-full items-center justify-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] disabled:opacity-40"
             >
               <span>Mark Out</span>
-              <span className="font-mono-tabular text-[11px] text-[#78746E]">(O)</span>
+              <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">(O)</span>
             </button>
           </div>
 
@@ -365,22 +367,22 @@ export function UnifiedPreviewPlayer({
               onChange={(e) => onDraftNameChange(e.target.value)}
               placeholder="Cut name (optional)"
               aria-label="Manual cut name"
-              className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 text-xs text-[#141414] placeholder-[#78746E] focus:border-[#141414] focus:bg-white focus-visible:outline-none"
+              className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none"
             />
             <button
               type="button"
               disabled={!source || source.status === 'unreadable'}
               onClick={onAddCut}
-              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full bg-[#141414] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2A2A2A] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+              className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-4 py-2 text-sm font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
             >
-              <Scissors className="h-4 w-4 text-[#F26B35]" aria-hidden="true" />
+              <Scissors className="h-4 w-4 text-[var(--btn-primary-accent)]" aria-hidden="true" />
               <span>Add cut</span>
             </button>
           </div>
         </div>
 
         {draftError && (
-          <p className="mt-2.5 text-xs font-medium text-[#B42318]" role="alert">
+          <p className="mt-2.5 text-xs font-medium text-[var(--status-err-text)]" role="alert">
             {draftError}
           </p>
         )}

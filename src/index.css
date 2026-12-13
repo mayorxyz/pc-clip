@@ -1,25 +1,86 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
     --bg-page: #F6F4F0;
     --bg-card: #FFFFFF;
+    --bg-surface-soft: #F9F8F6;
+    --bg-input: #F6F4F0;
     --bg-subtle: #EFECE6;
+    --bg-subtle-hover: #E5E1DA;
     --bg-hero: #141414;
     --bg-hero-elevated: #222222;
+    --bg-badge: #E5E1DA;
     --accent: #F26B35;
     --accent-hover: #E05A24;
     --accent-text: #C24515;
     --accent-soft: #FFF1EB;
+    --accent-soft-hover: #FFE4D7;
+    --btn-primary-bg: #141414;
+    --btn-primary-text: #FFFFFF;
+    --btn-primary-hover: #2A2A2A;
+    --btn-primary-accent: #F26B35;
     --text-primary: #141414;
     --text-secondary: #5C5954;
     --text-muted: #78746E;
+    --text-faint: #A8A39B;
     --border-hairline: #E5E1DA;
+    --border-hover: #B8B2A8;
     --border-strong: #141414;
+    --status-ok-bg: #E8F5EE;
+    --status-ok-text: #136F3E;
+    --status-warn-bg: #FEF3C7;
+    --status-warn-text: #B45309;
+    --status-err-bg: #FCECEC;
+    --status-err-bg-hover: #F9DADA;
+    --status-err-text: #B42318;
+    --status-err-deep: #7A271A;
+    --scrollbar-thumb: #D5D0C7;
+    --scrollbar-thumb-hover: #B8B2A8;
     --radius-card: 20px;
     --radius-inner: 14px;
     --radius-pill: 9999px;
     --shadow-card: 0 1px 3px rgba(20, 20, 20, 0.04), 0 1px 2px rgba(20, 20, 20, 0.02);
+  }
+
+  .dark {
+    --bg-page: #111110;
+    --bg-card: #1B1B19;
+    --bg-surface-soft: #21201E;
+    --bg-input: #151513;
+    --bg-subtle: #262522;
+    --bg-subtle-hover: #312F2C;
+    --bg-hero: #181715;
+    --bg-hero-elevated: #242320;
+    --bg-badge: #2D2B27;
+    --accent: #F26B35;
+    --accent-hover: #FF7D48;
+    --accent-text: #FF8C5A;
+    --accent-soft: #2D1C14;
+    --accent-soft-hover: #3B2318;
+    --btn-primary-bg: #F3F1EC;
+    --btn-primary-text: #141414;
+    --btn-primary-hover: #E2DFD7;
+    --btn-primary-accent: #C24515;
+    --text-primary: #F3F1EC;
+    --text-secondary: #B7B2A8;
+    --text-muted: #938E85;
+    --text-faint: #6E6A63;
+    --border-hairline: #2E2D29;
+    --border-hover: #4B4842;
+    --border-strong: #F3F1EC;
+    --status-ok-bg: #152A1F;
+    --status-ok-text: #4ADE80;
+    --status-warn-bg: #2D2211;
+    --status-warn-text: #FBBF24;
+    --status-err-bg: #2E1717;
+    --status-err-bg-hover: #3E1E1E;
+    --status-err-text: #F87171;
+    --status-err-deep: #FCA5A5;
+    --scrollbar-thumb: #3A3833;
+    --scrollbar-thumb-hover: #524F48;
+    --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.38);
   }
 
   html {
@@ -27,6 +88,10 @@
     background-color: var(--bg-page);
     color: var(--text-primary);
     color-scheme: light;
+  }
+
+  html.dark {
+    color-scheme: dark;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -74,12 +139,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #D5D0C7;
+  background: var(--scrollbar-thumb);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #B8B2A8;
+  background: var(--scrollbar-thumb-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {

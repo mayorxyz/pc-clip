@@ -189,22 +189,22 @@ export function SourceZone({
       <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)]/70 pb-3.5 xl:flex-row xl:items-center xl:justify-between xl:gap-4">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-base font-bold tracking-tight text-[#141414]">
+            <h2 className="font-display text-base font-bold tracking-tight text-[var(--text-primary)]">
               Source files ({sources.length.toLocaleString()})
             </h2>
             {probingProgress && probingProgress.done < probingProgress.total && (
-              <span className="font-mono-tabular rounded-full bg-[#FFF1EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#C24515]">
+              <span className="font-mono-tabular rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]">
                 Indexing {probingProgress.done.toLocaleString()} /{' '}
                 {probingProgress.total.toLocaleString()}…
               </span>
             )}
           </div>
-          <p className="mt-1 truncate text-xs text-[#5C5954]">
+          <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
             Saved library:{' '}
-            <span className="font-mono-tabular font-medium text-[#141414]">
+            <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
               {savedVideosFolder}
             </span>
-            <span className="mx-1.5 text-[#A8A39B]" aria-hidden="true">
+            <span className="mx-1.5 text-[var(--text-faint)]" aria-hidden="true">
               ·
             </span>
             <span className="font-mono-tabular">
@@ -218,7 +218,7 @@ export function SourceZone({
           <button
             type="button"
             onClick={onAddFiles}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#141414] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#2A2A2A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
           >
             <Upload className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Add files</span>
@@ -227,18 +227,18 @@ export function SourceZone({
           <button
             type="button"
             onClick={onAddFolder}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] transition-colors hover:bg-[#EFECE6]"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
           >
             <FolderOpen className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Add folder</span>
           </button>
 
-          <label className="inline-flex h-9 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-medium text-[#141414] transition-colors hover:bg-[#F6F4F0]">
+          <label className="inline-flex h-9 cursor-pointer select-none items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-input)]">
             <input
               type="checkbox"
               checked={includeSubfolders}
               onChange={(e) => onToggleIncludeSubfolders(e.target.checked)}
-              className="h-3.5 w-3.5 rounded accent-[#141414]"
+              className="h-3.5 w-3.5 rounded accent-[#F26B35]"
             />
             <span>Subfolders</span>
           </label>
@@ -247,7 +247,7 @@ export function SourceZone({
             type="button"
             onClick={onRescanSavedVideos}
             title={`Rescan ${savedVideosFolder}`}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-medium text-[#5C5954] transition-colors hover:bg-[#F6F4F0] hover:text-[#141414]"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-input)] hover:text-[var(--text-primary)]"
           >
             <FolderSync className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Rescan</span>
@@ -256,7 +256,7 @@ export function SourceZone({
           <button
             type="button"
             onClick={() => onSimulateBulk(2400)}
-            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F26B35]/25 bg-[#FFF1EB] px-3 text-xs font-semibold text-[#C24515] transition-colors hover:bg-[#FFE4D7]"
+            className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#F26B35]/25 bg-[var(--accent-soft)] px-3 text-xs font-semibold text-[var(--accent-text)] transition-colors hover:bg-[var(--accent-soft-hover)]"
           >
             <Database className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>+ 2,400 mock</span>
@@ -266,7 +266,7 @@ export function SourceZone({
 
       {/* Indexing Progress Bar (Non-blocking) */}
       {probingProgress && probingProgress.done < probingProgress.total && (
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#EFECE6]">
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)]">
           <div
             className="h-full rounded-full bg-[#F26B35] transition-[width] duration-150"
             style={{
@@ -286,7 +286,7 @@ export function SourceZone({
         <div className="flex min-w-0 flex-wrap items-center gap-2 lg:flex-1">
           <div className="relative min-w-[180px] flex-1 sm:w-56 sm:flex-initial lg:max-w-[320px]">
             <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[#78746E]"
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
               aria-hidden="true"
             />
             <input
@@ -295,14 +295,14 @@ export function SourceZone({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Filter by name…"
               aria-label="Filter sources by name"
-              className="h-9 w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] pr-3 pl-8 text-xs text-[#141414] placeholder-[#78746E] transition-colors focus:border-[#141414] focus:bg-white focus-visible:outline-none"
+              className="h-9 w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] pr-3 pl-8 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] transition-colors focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none"
             />
           </div>
 
           <div
             role="group"
             aria-label="Filter sources by status"
-            className={`inline-flex h-9 max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-0.5 ${HIDE_SCROLLBAR}`}
+            className={`inline-flex h-9 max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5 ${HIDE_SCROLLBAR}`}
           >
             {(
               [
@@ -318,8 +318,8 @@ export function SourceZone({
                 onClick={() => setStatusFilter(tab.id)}
                 className={`h-8 shrink-0 whitespace-nowrap rounded-full px-3 text-xs font-medium transition-colors ${
                   statusFilter === tab.id
-                    ? 'bg-[#141414] text-white'
-                    : 'text-[#5C5954] hover:text-[#141414]'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 {tab.label}
@@ -330,14 +330,14 @@ export function SourceZone({
 
         <div className="flex flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
           {selectedSourceIds.length > 0 && (
-            <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-2.5 py-1">
-              <span className="font-mono-tabular whitespace-nowrap text-xs font-semibold text-[#141414]">
+            <div className="flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-1">
+              <span className="font-mono-tabular whitespace-nowrap text-xs font-semibold text-[var(--text-primary)]">
                 {selectedSourceIds.length} selected
               </span>
               <button
                 type="button"
                 onClick={onClearSelection}
-                className="h-6 whitespace-nowrap rounded-full px-2 text-[11px] font-medium text-[#5C5954] transition-colors hover:bg-white hover:text-[#141414]"
+                className="h-6 whitespace-nowrap rounded-full px-2 text-[11px] font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
               >
                 Deselect
               </button>
@@ -360,7 +360,7 @@ export function SourceZone({
               setSortDir(d);
             }}
             aria-label="Sort sources"
-            className="h-9 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] transition-colors focus:border-[#141414] focus-visible:outline-none"
+            className="h-9 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] transition-colors focus:border-[var(--border-strong)] focus-visible:outline-none"
           >
             <option value="name:asc">Sort: Name A–Z</option>
             <option value="name:desc">Sort: Name Z–A</option>
@@ -376,26 +376,26 @@ export function SourceZone({
 
       {/* Virtualized Table */}
       {sources.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[#F6F4F0] px-6 py-10 text-center">
-          <FileVideo className="h-7 w-7 text-[#78746E]" aria-hidden="true" />
-          <p className="mt-2.5 text-sm font-semibold text-[#141414]">
+        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-input)] px-6 py-10 text-center">
+          <FileVideo className="h-7 w-7 text-[var(--text-muted)]" aria-hidden="true" />
+          <p className="mt-2.5 text-sm font-semibold text-[var(--text-primary)]">
             Drop video files or select a source folder
           </p>
-          <p className="mt-1 text-xs text-[#5C5954]">
+          <p className="mt-1 text-xs text-[var(--text-secondary)]">
             Supports multi-file drag-and-drop, nested desktop folders, or bulk 2,400-file indexing simulation.
           </p>
         </div>
       ) : filteredSources.length === 0 ? (
-        <div className="rounded-2xl bg-[#F6F4F0] px-4 py-8 text-center text-xs text-[#5C5954]">
+        <div className="rounded-2xl bg-[var(--bg-input)] px-4 py-8 text-center text-xs text-[var(--text-secondary)]">
           No sources match &ldquo;{searchQuery}&rdquo;.
         </div>
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-white">
+        <div className="overflow-hidden rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)]">
           <div className={`overflow-x-auto ${HIDE_SCROLLBAR}`}>
             <div className="min-w-[732px]">
               {/* Header Row */}
               <div
-                className={`grid ${TABLE_GRID} items-center gap-2 border-b border-[var(--border-hairline)] bg-[#F6F4F0] px-3 py-2 text-[11px] font-semibold text-[#5C5954]`}
+                className={`grid ${TABLE_GRID} items-center gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-2 text-[11px] font-semibold text-[var(--text-secondary)]`}
               >
                 <div className="flex items-center justify-center">
                   <input
@@ -407,42 +407,42 @@ export function SourceZone({
                         : onSelectAllFiltered(filteredSources.map((s) => s.id))
                     }
                     aria-label="Select all filtered sources"
-                    className="h-3.5 w-3.5 accent-[#141414]"
+                    className="h-3.5 w-3.5 accent-[#F26B35]"
                   />
                 </div>
                 <div>Thumb</div>
                 <button
                   type="button"
                   onClick={() => handleSortClick('name')}
-                  className="text-left transition-colors hover:text-[#141414]"
+                  className="text-left transition-colors hover:text-[var(--text-primary)]"
                 >
                   Name {sortBy === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSortClick('duration')}
-                  className="text-right transition-colors hover:text-[#141414]"
+                  className="text-right transition-colors hover:text-[var(--text-primary)]"
                 >
                   Duration {sortBy === 'duration' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSortClick('size')}
-                  className="text-right transition-colors hover:text-[#141414]"
+                  className="text-right transition-colors hover:text-[var(--text-primary)]"
                 >
                   Size {sortBy === 'size' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSortClick('resolution')}
-                  className="text-right transition-colors hover:text-[#141414]"
+                  className="text-right transition-colors hover:text-[var(--text-primary)]"
                 >
                   Resolution {sortBy === 'resolution' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleSortClick('status')}
-                  className="pl-2 text-left transition-colors hover:text-[#141414]"
+                  className="pl-2 text-left transition-colors hover:text-[var(--text-primary)]"
                 >
                   Status {sortBy === 'status' ? (sortDir === 'asc' ? '↑' : '↓') : ''}
                 </button>
@@ -484,10 +484,10 @@ export function SourceZone({
                         }}
                         className={`grid ${TABLE_GRID} cursor-pointer items-center gap-2 border-b border-[var(--border-hairline)]/60 px-3 text-xs transition-colors ${
                           isFocused
-                            ? 'bg-[#FFF1EB]/75'
+                            ? 'bg-[var(--accent-soft)]'
                             : isSelected
-                              ? 'bg-[#F9F8F6]'
-                              : 'hover:bg-[#F9F8F6]'
+                              ? 'bg-[var(--bg-surface-soft)]'
+                              : 'hover:bg-[var(--bg-surface-soft)]'
                         }`}
                       >
                         <div
@@ -499,7 +499,7 @@ export function SourceZone({
                             checked={isSelected}
                             onChange={() => onToggleSelectSource(source.id)}
                             aria-label={`Select ${source.name}`}
-                            className="h-3.5 w-3.5 cursor-pointer accent-[#141414]"
+                            className="h-3.5 w-3.5 cursor-pointer accent-[#F26B35]"
                           />
                         </div>
 
@@ -521,16 +521,16 @@ export function SourceZone({
                           className="min-w-0 text-left"
                           title={source.errorReason || source.relativePath}
                         >
-                          <div className="truncate font-semibold text-[#141414]">
+                          <div className="truncate font-semibold text-[var(--text-primary)]">
                             {source.name}
                           </div>
-                          <div className="truncate text-[11px] text-[#78746E]">
+                          <div className="truncate text-[11px] text-[var(--text-muted)]">
                             {source.folderName}
                             {source.codec ? ` · ${source.codec.toUpperCase()}` : ''}
                           </div>
                         </div>
 
-                        <div className="font-mono-tabular whitespace-nowrap text-right text-[#141414]">
+                        <div className="font-mono-tabular whitespace-nowrap text-right text-[var(--text-primary)]">
                           {source.status === 'probing'
                             ? '…'
                             : source.duration
@@ -538,11 +538,11 @@ export function SourceZone({
                               : '--'}
                         </div>
 
-                        <div className="font-mono-tabular whitespace-nowrap text-right text-[#5C5954]">
+                        <div className="font-mono-tabular whitespace-nowrap text-right text-[var(--text-secondary)]">
                           {formatBytes(source.sizeBytes)}
                         </div>
 
-                        <div className="font-mono-tabular whitespace-nowrap text-right text-[#5C5954]">
+                        <div className="font-mono-tabular whitespace-nowrap text-right text-[var(--text-secondary)]">
                           {source.width && source.height
                             ? `${source.width}×${source.height}`
                             : '--'}
@@ -550,20 +550,20 @@ export function SourceZone({
 
                         <div className="whitespace-nowrap pl-2">
                           {displayStatus === 'ready' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#136F3E]">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--status-ok-text)]">
                               <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
                               <span>Ready</span>
                             </span>
                           )}
                           {displayStatus === 'used' && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C24515]">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--accent-text)]">
                               <Plus className="h-3 w-3 shrink-0" aria-hidden="true" />
                               <span>Used</span>
                             </span>
                           )}
                           {displayStatus === 'unreadable' && (
                             <span
-                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#B42318]"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--status-err-text)]"
                               title={source.errorReason}
                             >
                               <AlertCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -571,7 +571,7 @@ export function SourceZone({
                             </span>
                           )}
                           {displayStatus === 'probing' && (
-                            <span className="text-[11px] text-[#78746E]">Probing…</span>
+                            <span className="text-[11px] text-[var(--text-muted)]">Probing…</span>
                           )}
                         </div>
 
@@ -583,7 +583,7 @@ export function SourceZone({
                             type="button"
                             onClick={() => onRemoveSources([source.id])}
                             aria-label={`Remove ${source.name}`}
-                            className="rounded-full p-1 text-[#78746E] transition-colors hover:bg-[#FCECEC] hover:text-[#B42318]"
+                            className="rounded-full p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--status-err-bg)] hover:text-[var(--status-err-text)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>

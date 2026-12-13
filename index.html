@@ -14,9 +14,20 @@
     <link
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
-    />
+    <script>
+      try {
+        var raw = localStorage.getItem('clipper_settings_v3');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.theme === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          }
+        }
+      } catch (e) {}
+    </script>
   </head>
-  <body class="bg-[#F6F4F0] text-[#141414] antialiased selection:bg-[#F26B35]/20 selection:text-[#141414]">
+  <body class="bg-[var(--bg-page)] text-[var(--text-primary)] antialiased selection:bg-[#F26B35]/20 selection:text-[var(--text-primary)]">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

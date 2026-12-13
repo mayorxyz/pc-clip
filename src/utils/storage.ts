@@ -49,6 +49,7 @@ export interface AppSettings {
   libraryDefaultSort: LibrarySortOption;
   thumbnailSize: 'sm' | 'md' | 'lg';
   // Interface
+  theme: 'light' | 'dark';
   confirmBeforeDelete: boolean;
   notifyOnFinish: boolean;
   reducedMotion: boolean;
@@ -132,6 +133,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   libraryDefaultView: 'grid',
   libraryDefaultSort: 'newest',
   thumbnailSize: 'md',
+  theme: 'light',
   confirmBeforeDelete: true,
   notifyOnFinish: false,
   reducedMotion: false,
@@ -267,6 +269,7 @@ export function sanitizeSettings(raw: Partial<AppSettings> | null | undefined): 
       raw.thumbnailSize === 'sm' || raw.thumbnailSize === 'md' || raw.thumbnailSize === 'lg'
         ? raw.thumbnailSize
         : DEFAULT_SETTINGS.thumbnailSize,
+    theme: raw.theme === 'dark' || raw.theme === 'light' ? raw.theme : DEFAULT_SETTINGS.theme,
     confirmBeforeDelete:
       typeof raw.confirmBeforeDelete === 'boolean'
         ? raw.confirmBeforeDelete

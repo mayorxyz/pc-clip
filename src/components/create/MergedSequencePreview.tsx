@@ -116,7 +116,7 @@ export function MergedSequencePreview({
 
   if (slices.length === 0) {
     return (
-      <div className="rounded-3xl border border-[var(--border-hairline)] bg-white p-5 text-center text-xs text-[#5C5954]">
+      <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 text-center text-xs text-[var(--text-secondary)]">
         Add valid parts to preview the merged sequence.
       </div>
     );
@@ -125,7 +125,7 @@ export function MergedSequencePreview({
   return (
     <div
       data-testid="merged-sequence-preview"
-      className="overflow-hidden rounded-3xl border border-[#141414] bg-[#141414] p-5 text-white shadow-xl space-y-4"
+      className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[#141414] p-5 text-white shadow-xl space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">

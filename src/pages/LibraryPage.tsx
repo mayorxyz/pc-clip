@@ -385,8 +385,8 @@ export function LibraryPage({
       {/* Page Title */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-[#78746E]">Clip archive</p>
-          <h1 className="font-display mt-0.5 text-2xl font-bold text-[#141414]">Library</h1>
+          <p className="text-xs font-medium text-[var(--text-muted)]">Clip archive</p>
+          <h1 className="font-display mt-0.5 text-2xl font-bold text-[var(--text-primary)]">Library</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {outputDirName && (
@@ -394,13 +394,13 @@ export function LibraryPage({
               type="button"
               disabled={scanningFolder}
               onClick={onRescanFolder}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141414] hover:bg-[#EFECE6] disabled:opacity-50"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50"
             >
               <FolderSync className={`h-3.5 w-3.5 ${scanningFolder ? 'animate-spin' : ''}`} />
               <span>{scanningFolder ? 'Scanning…' : `Rescan ${outputDirName}`}</span>
             </button>
           )}
-          <span className="font-mono-tabular text-xs font-semibold text-[#5C5954]">
+          <span className="font-mono-tabular text-xs font-semibold text-[var(--text-secondary)]">
             {filteredClips.length === clips.length
               ? `${clips.length} ${clips.length === 1 ? 'clip' : 'clips'}`
               : `${filteredClips.length} of ${clips.length} clips`}
@@ -409,7 +409,7 @@ export function LibraryPage({
       </div>
 
       {/* Primary Near-Black Hero Card: Active Job or Latest Clip */}
-      <div className="rounded-3xl bg-[#141414] p-7 text-white shadow-[0_8px_24px_rgba(20,20,20,0.08)]">
+      <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-hero)] p-7 text-white shadow-[0_8px_24px_rgba(20,20,20,0.08)]">
         {runningJob ? (
           <div className="space-y-5">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
@@ -541,7 +541,7 @@ export function LibraryPage({
           <div className="flex flex-1 flex-wrap items-center gap-2.5">
             <div className="relative flex-1 min-w-[220px] max-w-md">
               <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746E]"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
                 aria-hidden="true"
               />
               <input
@@ -550,7 +550,7 @@ export function LibraryPage({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search by clip name or source file…"
                 aria-label="Search clips"
-                className="min-h-[42px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] pl-10 pr-4 text-sm text-[#141414] placeholder-[#78746E] focus:border-[#141414] focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+                className="min-h-[42px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               />
             </div>
 
@@ -560,14 +560,14 @@ export function LibraryPage({
               aria-expanded={showFiltersPanel}
               className={`inline-flex min-h-[42px] items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold transition-colors ${
                 showFiltersPanel || activeFilterChips.length > 0
-                  ? 'border-[#141414] bg-[#141414] text-white'
-                  : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#141414] hover:bg-[#EFECE6]'
+                  ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
               }`}
             >
               <Filter className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Filters</span>
               {activeFilterChips.length > 0 && (
-                <span className="font-mono-tabular rounded-full bg-[#F26B35] px-1.5 py-0.5 text-[11px] font-bold text-[#141414]">
+                <span className="font-mono-tabular rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[11px] font-bold text-[#141414]">
                   {activeFilterChips.length}
                 </span>
               )}
@@ -577,13 +577,13 @@ export function LibraryPage({
 
           <div className="flex flex-wrap items-center gap-3">
             {/* Sort Select */}
-            <label className="flex items-center gap-2 text-xs text-[#5C5954]">
+            <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
               <span className="hidden sm:inline">Sort:</span>
               <Select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value as LibrarySortOption)}
                 aria-label="Sort clips"
-                className="min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] focus:border-[#141414] focus-visible:outline-none"
+                className="min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--border-strong)] focus-visible:outline-none"
               >
                 <option value="newest">Newest first</option>
                 <option value="oldest">Oldest first</option>
@@ -600,7 +600,7 @@ export function LibraryPage({
             <div
               role="group"
               aria-label="Library view mode"
-              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1"
             >
               {(
                 [
@@ -622,8 +622,8 @@ export function LibraryPage({
                     aria-pressed={active}
                     className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                       active
-                        ? 'bg-[#141414] text-white'
-                        : 'text-[#5C5954] hover:text-[#141414]'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -637,14 +637,14 @@ export function LibraryPage({
 
         {/* Dropdown Filter Panel */}
         {showFiltersPanel && (
-          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-1 gap-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 sm:grid-cols-2 lg:grid-cols-4">
             {/* Date */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#141414]">Date</label>
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">Date</label>
               <Select
                 value={dateFilter}
                 onChange={(e) => setDateFilter(e.target.value as DateFilter)}
-                className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs text-[#141414]"
+                className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs text-[var(--text-primary)]"
               >
                 <option value="any">Any date</option>
                 <option value="today">Today</option>
@@ -659,14 +659,14 @@ export function LibraryPage({
                     value={customDateStart}
                     onChange={(e) => setCustomDateStart(e.target.value)}
                     aria-label="Start date"
-                    className="min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-[11px]"
+                    className="min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[11px] text-[var(--text-primary)]"
                   />
                   <input
                     type="date"
                     value={customDateEnd}
                     onChange={(e) => setCustomDateEnd(e.target.value)}
                     aria-label="End date"
-                    className="min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-[11px]"
+                    className="min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[11px] text-[var(--text-primary)]"
                   />
                 </div>
               )}
@@ -674,11 +674,11 @@ export function LibraryPage({
 
             {/* Size */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#141414]">File size</label>
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">File size</label>
               <Select
                 value={sizeFilter}
                 onChange={(e) => setSizeFilter(e.target.value as SizeFilter)}
-                className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs text-[#141414]"
+                className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs text-[var(--text-primary)]"
               >
                 <option value="any">Any size</option>
                 <option value="under50">Under 50 MB</option>
@@ -694,7 +694,7 @@ export function LibraryPage({
                     placeholder="Min MB"
                     value={customSizeMinMB}
                     onChange={(e) => setCustomSizeMinMB(e.target.value)}
-                    className="font-mono-tabular min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs"
+                    className="font-mono-tabular min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)]"
                   />
                   <input
                     type="number"
@@ -702,7 +702,7 @@ export function LibraryPage({
                     placeholder="Max MB"
                     value={customSizeMaxMB}
                     onChange={(e) => setCustomSizeMaxMB(e.target.value)}
-                    className="font-mono-tabular min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs"
+                    className="font-mono-tabular min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)]"
                   />
                 </div>
               )}
@@ -710,11 +710,11 @@ export function LibraryPage({
 
             {/* Duration */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#141414]">Duration</label>
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">Duration</label>
               <Select
                 value={durationFilter}
                 onChange={(e) => setDurationFilter(e.target.value as DurationFilter)}
-                className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs text-[#141414]"
+                className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs text-[var(--text-primary)]"
               >
                 <option value="any">Any duration</option>
                 <option value="under30s">Under 30s</option>
@@ -726,11 +726,11 @@ export function LibraryPage({
 
             {/* Aspect Ratio */}
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-[#141414]">Aspect ratio</label>
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">Aspect ratio</label>
               <Select
                 value={ratioFilter}
                 onChange={(e) => setRatioFilter(e.target.value)}
-                className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs text-[#141414]"
+                className="min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs text-[var(--text-primary)]"
               >
                 <option value="any">Any ratio</option>
                 {RATIOS.map((r) => (
@@ -752,7 +752,7 @@ export function LibraryPage({
                   key={chip.key}
                   type="button"
                   onClick={chip.onClear}
-                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-[#FFF1EB] px-3 py-1 text-xs font-semibold text-[#C24515] hover:bg-[#FFE4D7]"
+                  className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--accent-text)] hover:bg-[var(--accent-soft-hover)]"
                 >
                   <span>{chip.label}</span>
                   <X className="h-3 w-3" aria-hidden="true" />
@@ -762,7 +762,7 @@ export function LibraryPage({
                 <button
                   type="button"
                   onClick={clearAllFilters}
-                  className="text-xs font-semibold text-[#5C5954] hover:text-[#141414] hover:underline px-2 py-1"
+                  className="text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:underline px-2 py-1"
                 >
                   Clear filters
                 </button>
@@ -771,13 +771,13 @@ export function LibraryPage({
 
             {selectedIds.length > 0 && (
               <div className="flex items-center gap-2">
-                <span className="font-mono-tabular text-xs font-semibold text-[#141414]">
+                <span className="font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
                   {selectedIds.length} selected
                 </span>
                 <button
                   type="button"
                   onClick={() => setSelectedIds([])}
-                  className="min-h-[34px] rounded-full border border-[var(--border-hairline)] px-3 py-1 text-xs font-medium text-[#5C5954] hover:text-[#141414]"
+                  className="min-h-[34px] rounded-full border border-[var(--border-hairline)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Deselect
                 </button>
@@ -800,7 +800,7 @@ export function LibraryPage({
           <div
             role="alertdialog"
             aria-label="Confirm clip deletion"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#B42318]/30 bg-[#FCECEC] px-4 py-3 text-sm text-[#7A271A]"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-4 py-3 text-sm text-[var(--status-err-deep)]"
           >
             <span className="font-medium">
               Delete {confirmDeleteIds.length}{' '}
@@ -819,7 +819,7 @@ export function LibraryPage({
               <button
                 type="button"
                 onClick={() => setConfirmDeleteIds(null)}
-                className="min-h-[36px] rounded-full border border-[#B42318]/30 bg-white px-4 py-1.5 text-xs font-semibold text-[#141414]"
+                className="min-h-[36px] rounded-full border border-[var(--status-err-text)]/30 bg-[var(--bg-card)] px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)]"
               >
                 Cancel
               </button>
@@ -831,7 +831,7 @@ export function LibraryPage({
         {loading && (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((idx) => (
-              <div key={idx} className="h-56 animate-pulse rounded-2xl bg-[#F6F4F0]" />
+              <div key={idx} className="h-56 animate-pulse rounded-2xl bg-[var(--bg-input)]" />
             ))}
           </div>
         )}
@@ -839,19 +839,19 @@ export function LibraryPage({
         {/* Empty State: No clips yet */}
         {!loading && clips.length === 0 && (
           <div className="flex flex-col items-center justify-center py-14 text-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F6F4F0] text-[#141414]">
+            <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--bg-input)] text-[var(--text-primary)]">
               <Film className="h-6 w-6" aria-hidden="true" />
             </div>
-            <h3 className="font-display mt-4 text-base font-bold text-[#141414]">
+            <h3 className="font-display mt-4 text-base font-bold text-[var(--text-primary)]">
               No clips yet
             </h3>
-            <p className="mt-1 max-w-sm text-sm text-[#5C5954]">
+            <p className="mt-1 max-w-sm text-sm text-[var(--text-secondary)]">
               Cut clips in Create or pick an output folder with existing clips in Settings.
             </p>
             <button
               type="button"
               onClick={onGoToCreate}
-              className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[#141414] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#2A2A2A]"
+              className="mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-5 py-2.5 text-sm font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
             >
               <Scissors className="h-4 w-4" aria-hidden="true" />
               <span>Create first clip</span>
@@ -862,16 +862,16 @@ export function LibraryPage({
         {/* Empty State: No results for search/filter */}
         {!loading && clips.length > 0 && filteredClips.length === 0 && (
           <div className="py-12 text-center">
-            <p className="text-sm font-medium text-[#141414]">
+            <p className="text-sm font-medium text-[var(--text-primary)]">
               No results for this search or filter.
             </p>
-            <p className="mt-1 text-xs text-[#5C5954]">
+            <p className="mt-1 text-xs text-[var(--text-secondary)]">
               Try adjusting your search query, date range, or aspect ratio filter.
             </p>
             <button
               type="button"
               onClick={clearAllFilters}
-              className="mt-4 min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-5 py-2 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6]"
+              className="mt-4 min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
             >
               Clear filters
             </button>
@@ -880,7 +880,7 @@ export function LibraryPage({
 
         {/* Select-All Bar when clips are visible */}
         {!loading && filteredClips.length > 0 && viewMode !== 'compact' && (
-          <div className="flex items-center justify-between text-xs text-[#5C5954]">
+          <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
             <label className="inline-flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
@@ -889,7 +889,7 @@ export function LibraryPage({
                   filteredClips.every((c) => selectedIds.includes(c.id))
                 }
                 onChange={toggleSelectAllVisible}
-                className="h-4 w-4 rounded accent-[#141414]"
+                className="h-4 w-4 rounded accent-[var(--accent)]"
               />
               <span>Select all visible ({filteredClips.length})</span>
             </label>
@@ -912,10 +912,10 @@ export function LibraryPage({
               return (
                 <article
                   key={clip.id}
-                  className={`group flex flex-col overflow-hidden rounded-2xl border bg-[#F6F4F0] transition-all ${
+                  className={`group flex flex-col overflow-hidden rounded-2xl border bg-[var(--bg-surface-soft)] transition-all ${
                     isSelected
-                      ? 'border-[#141414] ring-1 ring-[#141414]'
-                      : 'border-[var(--border-hairline)] hover:border-[#B8B2A8]'
+                      ? 'border-[var(--border-strong)] ring-1 ring-[var(--border-strong)]'
+                      : 'border-[var(--border-hairline)] hover:border-[var(--border-hover)]'
                   }`}
                 >
                   {/* Thumbnail Stage */}
@@ -966,7 +966,7 @@ export function LibraryPage({
                   </div>
 
                   {/* Card Info */}
-                  <div className="flex flex-1 flex-col justify-between p-4 bg-white">
+                  <div className="flex flex-1 flex-col justify-between bg-[var(--bg-card)] p-4">
                     <div>
                       {isRenaming ? (
                         <div className="flex items-center gap-1.5">
@@ -981,19 +981,19 @@ export function LibraryPage({
                             }}
                             onBlur={() => commitRename(clip)}
                             aria-label="New clip name"
-                            className="min-h-[34px] flex-1 rounded-full border border-[#141414] px-3 text-xs font-semibold text-[#141414]"
+                            className="min-h-[34px] flex-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                           />
                         </div>
                       ) : (
-                        <h3 className="truncate text-sm font-bold text-[#141414]" title={clip.fileName}>
+                        <h3 className="truncate text-sm font-bold text-[var(--text-primary)]" title={clip.fileName}>
                           {clip.fileName}
                         </h3>
                       )}
 
-                      <p className="mt-1 truncate text-xs text-[#5C5954]">
+                      <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
                         {clip.sourceName}
                       </p>
-                      <p className="font-mono-tabular mt-1.5 text-[11px] text-[#78746E]">
+                      <p className="font-mono-tabular mt-1.5 text-[11px] text-[var(--text-muted)]">
                         {clip.layout === 'original' ? 'Original' : clip.layout} ·{' '}
                         {formatBytes(clip.sizeBytes)} · {formatDateShort(clip.createdAt)}
                       </p>
@@ -1006,7 +1006,7 @@ export function LibraryPage({
                           onClick={() => onSaveClip(clip)}
                           title="Save / Download"
                           aria-label={`Save ${clip.fileName}`}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[#141414] hover:bg-[#F6F4F0]"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                         >
                           <Download className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Save</span>
@@ -1016,12 +1016,12 @@ export function LibraryPage({
                           onClick={() => handleCopyName(clip)}
                           title="Copy filename"
                           aria-label={`Copy name ${clip.fileName}`}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[#5C5954] hover:text-[#141414]"
+                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                         >
                           {copiedId === clip.id ? (
                             <>
-                              <Check className="h-3 w-3 text-[#136F3E]" aria-hidden="true" />
-                              <span className="text-[#136F3E]">Copied</span>
+                              <Check className="h-3 w-3 text-[var(--status-ok-text)]" aria-hidden="true" />
+                              <span className="text-[var(--status-ok-text)]">Copied</span>
                             </>
                           ) : (
                             <>
@@ -1038,7 +1038,7 @@ export function LibraryPage({
                           onClick={() => startRename(clip)}
                           title="Rename"
                           aria-label={`Rename ${clip.fileName}`}
-                          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full text-[#78746E] hover:bg-[#F6F4F0] hover:text-[#141414]"
+                          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
                         >
                           <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -1047,7 +1047,7 @@ export function LibraryPage({
                           onClick={() => requestDelete([clip.id])}
                           title="Delete"
                           aria-label={`Delete ${clip.fileName}`}
-                          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full text-[#78746E] hover:bg-[#FCECEC] hover:text-[#B42318]"
+                          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--status-err-bg)] hover:text-[var(--status-err-text)]"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -1072,8 +1072,8 @@ export function LibraryPage({
                   key={clip.id}
                   className={`flex flex-col gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:justify-between ${
                     isSelected
-                      ? 'border-[#141414] bg-[#F9F8F6] ring-1 ring-[#141414]'
-                      : 'border-[var(--border-hairline)] bg-white hover:bg-[#F9F8F6]'
+                      ? 'border-[var(--border-strong)] bg-[var(--bg-surface-soft)] ring-1 ring-[var(--border-strong)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-card)] hover:bg-[var(--bg-surface-soft)]'
                   }`}
                 >
                   <div className="flex min-w-0 items-center gap-3.5">
@@ -1082,7 +1082,7 @@ export function LibraryPage({
                       checked={isSelected}
                       onChange={() => toggleSelect(clip.id)}
                       aria-label={`Select ${clip.fileName}`}
-                      className="h-4 w-4 shrink-0 accent-[#141414]"
+                      className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                     />
                     <button
                       type="button"
@@ -1113,14 +1113,14 @@ export function LibraryPage({
                             if (e.key === 'Escape') setRenamingId(null);
                           }}
                           onBlur={() => commitRename(clip)}
-                          className="min-h-[32px] rounded-full border border-[#141414] px-3 text-sm font-semibold"
+                          className="min-h-[32px] rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 text-sm font-semibold text-[var(--text-primary)]"
                         />
                       ) : (
-                        <div className="truncate text-sm font-bold text-[#141414]">
+                        <div className="truncate text-sm font-bold text-[var(--text-primary)]">
                           {clip.fileName}
                         </div>
                       )}
-                      <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#5C5954]">
+                      <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
                         <span>{clip.sourceName}</span>
                         <span>·</span>
                         <span>{formatDurationHuman(clip.durationSeconds)}</span>
@@ -1138,7 +1138,7 @@ export function LibraryPage({
                     <button
                       type="button"
                       onClick={() => onPlayClip(clip)}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[#141414] px-3.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
                     >
                       <Play className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Play</span>
@@ -1146,7 +1146,7 @@ export function LibraryPage({
                     <button
                       type="button"
                       onClick={() => onSaveClip(clip)}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[#141414] hover:bg-[#F6F4F0]"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                     >
                       <Download className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Save</span>
@@ -1155,10 +1155,10 @@ export function LibraryPage({
                       type="button"
                       onClick={() => handleCopyName(clip)}
                       aria-label={`Copy ${clip.fileName}`}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[#5C5954] hover:text-[#141414]"
+                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
                       {copiedId === clip.id ? (
-                        <Check className="h-3.5 w-3.5 text-[#136F3E]" />
+                        <Check className="h-3.5 w-3.5 text-[var(--status-ok-text)]" />
                       ) : (
                         <Copy className="h-3.5 w-3.5" />
                       )}
@@ -1167,7 +1167,7 @@ export function LibraryPage({
                       type="button"
                       onClick={() => startRename(clip)}
                       aria-label={`Rename ${clip.fileName}`}
-                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[#5C5954] hover:text-[#141414]"
+                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                     >
                       <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -1175,7 +1175,7 @@ export function LibraryPage({
                       type="button"
                       onClick={() => requestDelete([clip.id])}
                       aria-label={`Delete ${clip.fileName}`}
-                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[#78746E] hover:text-[#B42318]"
+                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--status-err-text)]"
                     >
                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -1191,7 +1191,7 @@ export function LibraryPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] border-collapse text-left text-xs">
               <thead>
-                <tr className="border-b border-[var(--border-hairline)] font-semibold text-[#78746E]">
+                <tr className="border-b border-[var(--border-hairline)] font-semibold text-[var(--text-muted)]">
                   <th className="w-9 py-2.5 pr-2">
                     <input
                       type="checkbox"
@@ -1201,7 +1201,7 @@ export function LibraryPage({
                         filteredClips.every((c) => selectedIds.includes(c.id))
                       }
                       onChange={toggleSelectAllVisible}
-                      className="h-3.5 w-3.5 accent-[#141414]"
+                      className="h-3.5 w-3.5 accent-[var(--accent)]"
                     />
                   </th>
                   <th className="py-2.5 pr-3">Clip</th>
@@ -1221,7 +1221,7 @@ export function LibraryPage({
                   return (
                     <tr
                       key={clip.id}
-                      className={isSelected ? 'bg-[#FFF1EB]/40' : 'hover:bg-[#F9F8F6]'}
+                      className={isSelected ? 'bg-[var(--accent-soft)]/50' : 'hover:bg-[var(--bg-surface-soft)]'}
                     >
                       <td className="py-2.5 pr-2">
                         <input
@@ -1229,10 +1229,10 @@ export function LibraryPage({
                           checked={isSelected}
                           onChange={() => toggleSelect(clip.id)}
                           aria-label={`Select ${clip.fileName}`}
-                          className="h-3.5 w-3.5 accent-[#141414]"
+                          className="h-3.5 w-3.5 accent-[var(--accent)]"
                         />
                       </td>
-                      <td className="py-2.5 pr-3 font-semibold text-[#141414]">
+                      <td className="py-2.5 pr-3 font-semibold text-[var(--text-primary)]">
                         {isRenaming ? (
                           <input
                             type="text"
@@ -1244,25 +1244,25 @@ export function LibraryPage({
                               if (e.key === 'Escape') setRenamingId(null);
                             }}
                             onBlur={() => commitRename(clip)}
-                            className="rounded-full border border-[#141414] px-2.5 py-1 text-xs"
+                            className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
                           />
                         ) : (
                           clip.fileName
                         )}
                       </td>
-                      <td className="px-3 py-2.5 text-[#5C5954] max-w-[160px] truncate">
+                      <td className="px-3 py-2.5 text-[var(--text-secondary)] max-w-[160px] truncate">
                         {clip.sourceName}
                       </td>
-                      <td className="font-mono-tabular px-3 py-2.5 text-right font-semibold text-[#141414]">
+                      <td className="font-mono-tabular px-3 py-2.5 text-right font-semibold text-[var(--text-primary)]">
                         {formatDurationHuman(clip.durationSeconds)}
                       </td>
-                      <td className="font-mono-tabular px-3 py-2.5 text-[#141414]">
+                      <td className="font-mono-tabular px-3 py-2.5 text-[var(--text-primary)]">
                         {clip.layout === 'original' ? 'Original' : clip.layout}
                       </td>
-                      <td className="font-mono-tabular px-3 py-2.5 text-right text-[#5C5954]">
+                      <td className="font-mono-tabular px-3 py-2.5 text-right text-[var(--text-secondary)]">
                         {formatBytes(clip.sizeBytes)}
                       </td>
-                      <td className="font-mono-tabular px-3 py-2.5 text-[#5C5954] whitespace-nowrap">
+                      <td className="font-mono-tabular px-3 py-2.5 text-[var(--text-secondary)] whitespace-nowrap">
                         {formatDateShort(clip.createdAt)}
                       </td>
                       <td className="py-2.5 pl-3">
@@ -1271,7 +1271,7 @@ export function LibraryPage({
                             type="button"
                             onClick={() => onPlayClip(clip)}
                             aria-label={`Play ${clip.fileName}`}
-                            className="rounded-full bg-[#141414] px-2.5 py-1 font-semibold text-white hover:bg-[#2A2A2A]"
+                            className="rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-1 font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
                           >
                             Play
                           </button>
@@ -1279,7 +1279,7 @@ export function LibraryPage({
                             type="button"
                             onClick={() => onSaveClip(clip)}
                             aria-label={`Save ${clip.fileName}`}
-                            className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[#141414] hover:bg-[#F6F4F0]"
+                            className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                           >
                             Save
                           </button>
@@ -1287,10 +1287,10 @@ export function LibraryPage({
                             type="button"
                             onClick={() => handleCopyName(clip)}
                             aria-label={`Copy ${clip.fileName}`}
-                            className="rounded-full p-1 text-[#5C5954] hover:text-[#141414]"
+                            className="rounded-full p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           >
                             {copiedId === clip.id ? (
-                              <Check className="h-3.5 w-3.5 text-[#136F3E]" />
+                              <Check className="h-3.5 w-3.5 text-[var(--status-ok-text)]" />
                             ) : (
                               <Copy className="h-3.5 w-3.5" />
                             )}
@@ -1299,7 +1299,7 @@ export function LibraryPage({
                             type="button"
                             onClick={() => startRename(clip)}
                             aria-label={`Rename ${clip.fileName}`}
-                            className="rounded-full p-1 text-[#5C5954] hover:text-[#141414]"
+                            className="rounded-full p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           >
                             <Edit3 className="h-3.5 w-3.5" />
                           </button>
@@ -1307,7 +1307,7 @@ export function LibraryPage({
                             type="button"
                             onClick={() => requestDelete([clip.id])}
                             aria-label={`Delete ${clip.fileName}`}
-                            className="rounded-full p-1 text-[#78746E] hover:text-[#B42318]"
+                            className="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--status-err-text)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>

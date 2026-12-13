@@ -8,7 +8,7 @@ interface StatusChipProps {
 export function StatusChip({ status }: StatusChipProps) {
   if (status === 'running') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF1EB] px-2.5 py-1 text-xs font-semibold text-[#C24515]">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--accent-text)]">
         <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
         <span>Running</span>
       </span>
@@ -17,7 +17,7 @@ export function StatusChip({ status }: StatusChipProps) {
 
   if (status === 'queued') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFECE6] px-2.5 py-1 text-xs font-medium text-[#5C5954]">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
         <Clock className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Queued</span>
       </span>
@@ -26,7 +26,7 @@ export function StatusChip({ status }: StatusChipProps) {
 
   if (status === 'done') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8F5EE] px-2.5 py-1 text-xs font-semibold text-[#136F3E]">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-ok-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--status-ok-text)]">
         <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Done</span>
       </span>
@@ -35,7 +35,7 @@ export function StatusChip({ status }: StatusChipProps) {
 
   if (status === 'skipped') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFECE6] px-2.5 py-1 text-xs font-semibold text-[#5C5954]">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)]">
         <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Skipped</span>
       </span>
@@ -44,7 +44,7 @@ export function StatusChip({ status }: StatusChipProps) {
 
   if (status === 'failed') {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FCECEC] px-2.5 py-1 text-xs font-semibold text-[#B42318]">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--status-err-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--status-err-text)]">
         <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
         <span>Failed</span>
       </span>
@@ -52,7 +52,7 @@ export function StatusChip({ status }: StatusChipProps) {
   }
 
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFECE6] px-2.5 py-1 text-xs font-medium text-[#5C5954]">
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
       <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
       <span>Cancelled</span>
     </span>

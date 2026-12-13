@@ -2384,17 +2384,17 @@ export function CreatePage({
       {/* Page Header, Selection Mode Badge & Shortcuts Popover */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-[#78746E]">Create workflow</p>
+          <p className="text-xs font-medium text-[var(--text-muted)]">Create workflow</p>
           <div className="mt-0.5 flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-2xl font-bold text-[#141414]">Create Clips</h1>
+            <h1 className="font-display text-2xl font-bold text-[var(--text-primary)]">Create Clips</h1>
             <span
               data-testid="selection-mode-badge"
               className={`font-mono-tabular inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${
                 selectedSources.length === 0
-                  ? 'border border-[var(--border-hairline)] bg-white text-[#5C5954]'
+                  ? 'border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
                   : selectionMode === 'bulk'
-                    ? 'bg-[#141414] text-[#F26B35]'
-                    : 'bg-[#FFF1EB] text-[#C24515]'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-accent)]'
+                    : 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
               }`}
             >
               {selectionBadge}
@@ -2407,11 +2407,11 @@ export function CreatePage({
             type="button"
             onClick={() => setShowShortcuts((s) => !s)}
             aria-expanded={showShortcuts}
-            className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-white px-3.5 py-1.5 text-xs font-medium text-[#5C5954] hover:border-[#141414] hover:text-[#141414]"
+            className="inline-flex min-h-[38px] items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
           >
             <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Shortcuts</span>
-            <kbd className="font-mono-tabular rounded-full bg-[#EFECE6] px-1.5 py-0.5 text-[11px] text-[#141414]">
+            <kbd className="font-mono-tabular rounded-full bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] text-[var(--text-primary)]">
               ?
             </kbd>
           </button>
@@ -2420,17 +2420,17 @@ export function CreatePage({
             <div
               role="dialog"
               aria-label="Keyboard shortcuts"
-              className="absolute right-0 top-12 z-40 w-80 rounded-3xl border border-[var(--border-hairline)] bg-white p-5 shadow-xl"
+              className="absolute right-0 top-12 z-40 w-80 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-xl"
             >
               <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
-                <h2 className="font-display text-sm font-bold text-[#141414]">
+                <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
                   Step 2 Player Shortcuts
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowShortcuts(false)}
                   aria-label="Close shortcuts"
-                  className="rounded-full p-1 text-[#78746E] hover:text-[#141414]"
+                  className="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
                   <X className="h-4 w-4" aria-hidden="true" />
                 </button>
@@ -2447,8 +2447,8 @@ export function CreatePage({
                   ['Exit text box', 'Esc'],
                 ].map(([label, keys]) => (
                   <div key={label} className="flex items-center justify-between gap-2">
-                    <dt className="text-[#5C5954]">{label}</dt>
-                    <dd className="font-mono-tabular rounded-full bg-[#F6F4F0] px-2.5 py-0.5 font-medium text-[#141414]">
+                    <dt className="text-[var(--text-secondary)]">{label}</dt>
+                    <dd className="font-mono-tabular rounded-full bg-[var(--bg-input)] px-2.5 py-0.5 font-medium text-[var(--text-primary)]">
                       {keys}
                     </dd>
                   </div>
@@ -2471,8 +2471,8 @@ export function CreatePage({
               aria-current={isCurrent ? 'step' : undefined}
               className={`flex items-center gap-3.5 rounded-3xl border px-5 py-4 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35] ${
                 isCurrent
-                  ? 'border-[#141414] bg-[#141414] text-white shadow-[var(--shadow-card)]'
-                  : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[#141414] hover:border-[#B8B2A8]'
+                  ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-[var(--shadow-card)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--border-hover)]'
               }`}
             >
               <span
@@ -2480,8 +2480,8 @@ export function CreatePage({
                   isCurrent
                     ? 'bg-[#F26B35] text-[#141414]'
                     : step.completed
-                      ? 'bg-[#E8F5EE] text-[#136F3E]'
-                      : 'bg-[#F6F4F0] text-[#141414]'
+                      ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]'
+                      : 'bg-[var(--bg-input)] text-[var(--text-primary)]'
                 }`}
               >
                 {step.completed ? <Check className="h-4 w-4" aria-hidden="true" /> : step.num}
@@ -2493,7 +2493,7 @@ export function CreatePage({
                 </div>
                 <div
                   className={`font-mono-tabular mt-0.5 truncate text-xs ${
-                    isCurrent ? 'text-[#D8D3CA]' : 'text-[#5C5954]'
+                    isCurrent ? 'opacity-75' : 'text-[var(--text-secondary)]'
                   }`}
                 >
                   {step.status}

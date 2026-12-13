@@ -227,10 +227,10 @@ function CutRowItem({
       onClick={() => onClickCutRow(cut)}
       className={`cursor-pointer overflow-x-hidden rounded-2xl border p-3 transition-colors ${
         hasErrors
-          ? 'border-[#B42318]/45 bg-[#FCECEC]/45'
+          ? 'border-[var(--status-err-text)]/45 bg-[var(--status-err-bg)]'
           : isFocused
-            ? 'border-[#141414] bg-[#FFF1EB]/40'
-            : 'border-[var(--border-hairline)] bg-[#F6F4F0] hover:border-[#B8B2A8]'
+            ? 'border-[var(--border-strong)] bg-[var(--accent-soft)]'
+            : 'border-[var(--border-hairline)] bg-[var(--bg-input)] hover:border-[var(--border-hover)]'
       }`}
     >
       <div
@@ -242,9 +242,9 @@ function CutRowItem({
           checked={isSelected}
           onChange={() => onToggleCutSelection(cut.id)}
           aria-label={`Select cut ${cut.name}`}
-          className="h-3.5 w-3.5 shrink-0 accent-[#141414]"
+          className="h-3.5 w-3.5 shrink-0 accent-[#F26B35]"
         />
-        <span className="shrink-0 font-mono-tabular text-[11px] font-semibold text-[#78746E]">
+        <span className="shrink-0 font-mono-tabular text-[11px] font-semibold text-[var(--text-muted)]">
           {String(indexInGroup + 1).padStart(2, '0')}
         </span>
         <input
@@ -253,7 +253,7 @@ function CutRowItem({
           onChange={(e) => onUpdateCut(cut.id, { name: e.target.value })}
           onFocus={() => onClickCutRow(cut)}
           aria-label={`Cut ${indexInGroup + 1} name`}
-          className="min-h-[32px] min-w-0 flex-1 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-semibold text-[#141414]"
+          className="min-h-[32px] min-w-0 flex-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)]"
         />
 
         {allowSourceReassign && (
@@ -267,7 +267,7 @@ function CutRowItem({
               })
             }
             aria-label={`Source file for ${cut.name}`}
-            className="min-h-[32px] w-full max-w-[190px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
+            className="min-h-[32px] w-full max-w-[190px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs text-[var(--text-primary)]"
           >
             {!cut.sourceVideoId && (
               <option value="">
@@ -285,7 +285,7 @@ function CutRowItem({
           </Select>
         )}
 
-        <span className="shrink-0 font-mono-tabular text-xs font-bold text-[#141414]">
+        <span className="shrink-0 font-mono-tabular text-xs font-bold text-[var(--text-primary)]">
           {validation.totalDuration > 0 ? formatDurationHuman(validation.totalDuration) : '--'}
         </span>
 
@@ -296,7 +296,7 @@ function CutRowItem({
               disabled={!canMoveUp}
               onClick={() => onMoveCut(cut.id, -1)}
               aria-label={`Move ${cut.name} earlier in merge order`}
-              className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+              className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
             >
               <ArrowUp className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -305,7 +305,7 @@ function CutRowItem({
               disabled={!canMoveDown}
               onClick={() => onMoveCut(cut.id, 1)}
               aria-label={`Move ${cut.name} later in merge order`}
-              className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+              className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
             >
               <ArrowDown className="h-3 w-3" aria-hidden="true" />
             </button>
@@ -316,7 +316,7 @@ function CutRowItem({
           type="button"
           onClick={() => onDuplicateCut(cut)}
           aria-label={`Duplicate ${cut.name}`}
-          className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]"
+          className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
           <Copy className="h-3 w-3" aria-hidden="true" />
         </button>
@@ -324,7 +324,7 @@ function CutRowItem({
           type="button"
           onClick={() => onRemoveCut(cut.id)}
           aria-label={`Remove ${cut.name}`}
-          className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#B42318]"
+          className="inline-flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--status-err-text)]"
         >
           <Trash2 className="h-3 w-3" aria-hidden="true" />
         </button>
@@ -338,7 +338,7 @@ function CutRowItem({
         {cut.segments.map((seg, segIdx) => (
           <div key={seg.id} className="flex flex-wrap items-center gap-2">
             {cut.segments.length > 1 && (
-              <span className="shrink-0 font-mono-tabular text-[11px] text-[#78746E]">
+              <span className="shrink-0 font-mono-tabular text-[11px] text-[var(--text-muted)]">
                 #{segIdx + 1}
               </span>
             )}
@@ -350,9 +350,9 @@ function CutRowItem({
                 onUpdateSegment(cut.id, seg.id, 'startText', e.target.value)
               }
               aria-label={`Start time for ${cut.name}`}
-              className="font-mono-tabular min-h-[30px] w-[104px] shrink-0 rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
+              className="font-mono-tabular min-h-[30px] w-[104px] shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs text-[var(--text-primary)]"
             />
-            <span className="shrink-0 text-xs text-[#78746E]">→</span>
+            <span className="shrink-0 text-xs text-[var(--text-muted)]">→</span>
             <input
               type="text"
               value={seg.endText}
@@ -361,7 +361,7 @@ function CutRowItem({
                 onUpdateSegment(cut.id, seg.id, 'endText', e.target.value)
               }
               aria-label={`End time for ${cut.name}`}
-              className="font-mono-tabular min-h-[30px] w-[104px] shrink-0 rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs text-[#141414]"
+              className="font-mono-tabular min-h-[30px] w-[104px] shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs text-[var(--text-primary)]"
             />
             {cut.segments.length > 1 && (
               <>
@@ -372,7 +372,7 @@ function CutRowItem({
                       disabled={segIdx === 0}
                       onClick={() => onMoveSegmentInCut(cut.id, seg.id, -1)}
                       aria-label={`Move segment #${segIdx + 1} up`}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#141414] disabled:opacity-35"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-35"
                     >
                       <ArrowUp className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -381,7 +381,7 @@ function CutRowItem({
                       disabled={segIdx === cut.segments.length - 1}
                       onClick={() => onMoveSegmentInCut(cut.id, seg.id, 1)}
                       aria-label={`Move segment #${segIdx + 1} down`}
-                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#141414] disabled:opacity-35"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-primary)] disabled:opacity-35"
                     >
                       <ArrowDown className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -391,7 +391,7 @@ function CutRowItem({
                   type="button"
                   onClick={() => onRemoveSegmentFromCut(cut.id, seg.id)}
                   aria-label="Remove segment"
-                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#78746E] hover:text-[#B42318]"
+                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--status-err-text)]"
                 >
                   <X className="h-3 w-3" aria-hidden="true" />
                 </button>
@@ -402,7 +402,7 @@ function CutRowItem({
         <button
           type="button"
           onClick={() => onAddSegmentToCut(cut.id)}
-          className="inline-flex w-fit items-center gap-1 text-[11px] font-semibold text-[#C24515] hover:underline"
+          className="inline-flex w-fit items-center gap-1 text-[11px] font-semibold text-[var(--accent-text)] hover:underline"
         >
           <Plus className="h-3 w-3" aria-hidden="true" />
           <span>Add segment</span>
@@ -411,14 +411,14 @@ function CutRowItem({
 
       {cut.matchReason && cut.matchStatus === 'matched' && (
         <div className="mt-2 flex justify-end">
-          <span className="text-[11px] font-medium text-[#136F3E]">{cut.matchReason}</span>
+          <span className="text-[11px] font-medium text-[var(--status-ok-text)]">{cut.matchReason}</span>
         </div>
       )}
 
       {overlapWarnings.length > 0 && (
         <div
           data-testid={`cut-overlap-warning-${cut.id}`}
-          className="mt-2 flex items-start gap-1.5 rounded-xl border border-[#F59E0B]/40 bg-[#FEF3C7] px-2.5 py-1.5 text-[11px] font-medium text-[#B45309]"
+          className="mt-2 flex items-start gap-1.5 rounded-xl border border-[#F59E0B]/40 bg-[var(--status-warn-bg)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--status-warn-text)]"
         >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="break-words">Overlap warning: {overlapWarnings.join(' · ')}</span>
@@ -426,11 +426,11 @@ function CutRowItem({
       )}
 
       {hasErrors && (
-        <ul className="mt-2 space-y-1 border-t border-[#B42318]/20 pt-2">
+        <ul className="mt-2 space-y-1 border-t border-[var(--status-err-text)]/20 pt-2">
           {validation.errors.map((errMsg, errIdx) => (
             <li
               key={errIdx}
-              className="flex items-start gap-1.5 text-xs font-medium text-[#B42318]"
+              className="flex items-start gap-1.5 text-xs font-medium text-[var(--status-err-text)]"
             >
               <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span className="break-words">{errMsg}</span>
@@ -868,16 +868,16 @@ export function StepCuts({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label
           htmlFor="cuts-smart-paste"
-          className="font-display text-base font-bold text-[#141414]"
+          className="font-display text-base font-bold text-[var(--text-primary)]"
         >
           Global cuts import
         </label>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[#78746E]">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-muted)]">
           <span>Examples:</span>
           <button
             type="button"
             onClick={() => onPasteTextChange(exampleJson)}
-            className="font-semibold text-[#C24515] hover:underline"
+            className="font-semibold text-[var(--accent-text)] hover:underline"
           >
             Multi-file JSON
           </button>
@@ -885,7 +885,7 @@ export function StepCuts({
           <button
             type="button"
             onClick={() => onPasteTextChange(exampleJoinJson)}
-            className="font-semibold text-[#141414] hover:underline"
+            className="font-semibold text-[var(--text-primary)] hover:underline"
           >
             Merged join JSON
           </button>
@@ -893,7 +893,7 @@ export function StepCuts({
           <button
             type="button"
             onClick={() => onPasteTextChange(exampleLines)}
-            className="font-medium text-[#141414] hover:underline"
+            className="font-medium text-[var(--text-primary)] hover:underline"
           >
             Lines
           </button>
@@ -901,7 +901,7 @@ export function StepCuts({
           <button
             type="button"
             onClick={() => onPasteTextChange(exampleSrt)}
-            className="font-medium text-[#141414] hover:underline"
+            className="font-medium text-[var(--text-primary)] hover:underline"
           >
             SRT
           </button>
@@ -911,7 +911,7 @@ export function StepCuts({
               <button
                 type="button"
                 onClick={() => onPasteTextChange('')}
-                className="text-[#5C5954] hover:text-[#141414]"
+                className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 Clear
               </button>
@@ -920,7 +920,7 @@ export function StepCuts({
         </div>
       </div>
 
-      <p className="mt-0.5 text-xs text-[#5C5954]">
+      <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
         Paste <code className="font-mono-tabular">{`{label, start, end}`}</code>, merged{' '}
         <code className="font-mono-tabular">{`{label, merge: true, parts: [...]}`}</code>, plain lines, or SRT subtitle text.
       </p>
@@ -931,11 +931,11 @@ export function StepCuts({
         value={pasteText}
         onChange={(e) => onPasteTextChange(e.target.value)}
         placeholder={`Paste JSON ({label, start, end} or {label, merge: true, parts: [...]}), "00:01:10 - 00:01:55 name" lines, or SRT text…`}
-        className="font-mono-tabular mt-3 w-full rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-3.5 text-xs leading-relaxed text-[#141414] placeholder-[#78746E] focus:border-[#141414] focus:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+        className="font-mono-tabular mt-3 w-full rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5 text-xs leading-relaxed text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
       />
 
       {parsedInput.kind === 'error' && (
-        <div className="mt-3 flex items-start gap-2 rounded-2xl bg-[#FCECEC] px-3.5 py-2.5 text-xs text-[#B42318]">
+        <div className="mt-3 flex items-start gap-2 rounded-2xl bg-[var(--status-err-bg)] px-3.5 py-2.5 text-xs text-[var(--status-err-text)]">
           <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="break-words">{parsedInput.message}</span>
         </div>
@@ -943,15 +943,15 @@ export function StepCuts({
 
       {(parsedInput.kind === 'json' || parsedInput.kind === 'lines') && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-medium text-[#5C5954]">
+          <span className="text-xs font-medium text-[var(--text-secondary)]">
             Detected:{' '}
-            <span className="font-semibold text-[#C24515]">{parsedInput.detectedLabel}</span>
+            <span className="font-semibold text-[var(--accent-text)]">{parsedInput.detectedLabel}</span>
           </span>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => onApplyParsedCuts('append')}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#141414] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 py-1.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>
@@ -966,7 +966,7 @@ export function StepCuts({
               <button
                 type="button"
                 onClick={() => onApplyParsedCuts('replace')}
-                className="inline-flex min-h-[38px] items-center rounded-full border border-[var(--border-hairline)] bg-white px-3.5 py-1.5 text-xs font-medium text-[#141414] hover:bg-[#F6F4F0]"
+                className="inline-flex min-h-[38px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-input)]"
               >
                 Replace all
               </button>
@@ -978,15 +978,15 @@ export function StepCuts({
       {parsedInput.kind === 'srt' && (
         <div className="mt-3 space-y-3 border-t border-[var(--border-hairline)] pt-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-[#5C5954]">
+            <span className="text-xs text-[var(--text-secondary)]">
               Detected:{' '}
-              <span className="font-semibold text-[#C24515]">{parsedInput.detectedLabel}</span>
+              <span className="font-semibold text-[var(--accent-text)]">{parsedInput.detectedLabel}</span>
             </span>
             {selectedSrtIds.length > 0 && (
               <button
                 type="button"
                 onClick={onClearSrtSelection}
-                className="text-xs font-medium text-[#5C5954] hover:text-[#141414]"
+                className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
               >
                 Clear selection
               </button>
@@ -1004,22 +1004,22 @@ export function StepCuts({
                   aria-pressed={selected}
                   className={`flex w-full items-start gap-2.5 rounded-2xl border px-3 py-2 text-left text-xs transition-colors ${
                     selected
-                      ? 'border-[#141414] bg-[#FFF1EB] text-[#141414]'
-                      : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#141414] hover:border-[#B8B2A8]'
+                      ? 'border-[var(--border-strong)] bg-[var(--accent-soft)] text-[var(--text-primary)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:border-[var(--border-hover)]'
                   }`}
                 >
                   <span
                     aria-hidden="true"
                     className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
                       selected
-                        ? 'border-[#141414] bg-[#141414] text-white'
-                        : 'border-[#B8B2A8] bg-white'
+                        ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'border-[var(--border-hover)] bg-[var(--bg-card)]'
                     }`}
                   >
                     {selected && <Check className="h-2.5 w-2.5" />}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="font-mono-tabular text-[11px] text-[#78746E]">
+                    <div className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                       #{cue.index} · {cue.startRaw} → {cue.endRaw}
                     </div>
                     <div className="mt-0.5 leading-snug break-words">{cue.text}</div>
@@ -1030,8 +1030,8 @@ export function StepCuts({
           </div>
 
           {srtSelectionBounds && (
-            <div className="space-y-2 rounded-2xl bg-[#F6F4F0] p-3">
-              <div className="font-mono-tabular flex items-center justify-between text-xs text-[#141414]">
+            <div className="space-y-2 rounded-2xl bg-[var(--bg-input)] p-3">
+              <div className="font-mono-tabular flex items-center justify-between text-xs text-[var(--text-primary)]">
                 <span className="font-semibold">
                   {srtSelectionBounds.count}{' '}
                   {srtSelectionBounds.count === 1 ? 'line' : 'lines'}
@@ -1048,12 +1048,12 @@ export function StepCuts({
                   onChange={(e) => onSrtCutNameChange(e.target.value)}
                   placeholder={srtSelectionBounds.suggestedName}
                   aria-label="Cut name for subtitle lines"
-                  className="min-h-[36px] min-w-0 flex-1 rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs text-[#141414]"
+                  className="min-h-[36px] min-w-0 flex-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 text-xs text-[var(--text-primary)]"
                 />
                 <button
                   type="button"
                   onClick={onAddCutFromSrt}
-                  className="inline-flex shrink-0 min-h-[36px] items-center gap-1.5 rounded-full bg-[#141414] px-4 text-xs font-semibold text-white whitespace-nowrap hover:bg-[#2A2A2A]"
+                  className="inline-flex shrink-0 min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 text-xs font-semibold text-[var(--btn-primary-text)] whitespace-nowrap hover:bg-[var(--btn-primary-hover)]"
                 >
                   <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Add cut</span>
@@ -1084,18 +1084,18 @@ export function StepCuts({
     return (
       <div
         data-testid="unassigned-cuts-card"
-        className="overflow-hidden rounded-3xl border-2 border-[#F26B35]/60 bg-[#FFF8F5] p-5 shadow-[var(--shadow-card)] space-y-4"
+        className="overflow-hidden rounded-3xl border-2 border-[#F26B35]/60 bg-[var(--accent-soft)] p-5 shadow-[var(--shadow-card)] space-y-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-display text-base font-bold text-[#141414]">
+            <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
               Needs assignment ({totalNeedsAttn})
             </h2>
-            <p className="mt-0.5 text-xs text-[#5C5954]">
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               References that matched multiple filenames or could not match automatically. Pick the exact file below.
             </p>
           </div>
-          <span className="shrink-0 font-mono-tabular rounded-full bg-[#FCECEC] px-3 py-1 text-xs font-semibold text-[#B42318]">
+          <span className="shrink-0 font-mono-tabular rounded-full bg-[var(--status-err-bg)] px-3 py-1 text-xs font-semibold text-[var(--status-err-text)]">
             Needs confirmation
           </span>
         </div>
@@ -1138,15 +1138,15 @@ export function StepCuts({
   };
 
   const renderBulkActionsToolbar = () => (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white px-5 py-3.5 shadow-[var(--shadow-card)]">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 py-3.5 shadow-[var(--shadow-card)]">
       <div className="flex flex-wrap items-center gap-3 text-xs">
-        <span className="font-display text-sm font-bold text-[#141414]">
+        <span className="font-display text-sm font-bold text-[var(--text-primary)]">
           All cuts ({cuts.length})
         </span>
-        <span className="font-mono-tabular text-[#5C5954]">
+        <span className="font-mono-tabular text-[var(--text-secondary)]">
           {cuts.length - blockedCount} valid
           {blockedCount > 0 && (
-            <span className="ml-2 font-semibold text-[#B42318]">· {blockedCount} blocked</span>
+            <span className="ml-2 font-semibold text-[var(--status-err-text)]">· {blockedCount} blocked</span>
           )}
         </span>
       </div>
@@ -1154,13 +1154,13 @@ export function StepCuts({
       <div className="flex flex-wrap items-center gap-2">
         {selectedCutIds.length > 0 && (
           <>
-            <span className="font-mono-tabular rounded-full bg-[#F6F4F0] px-3 py-1 text-xs font-bold text-[#141414]">
+            <span className="font-mono-tabular rounded-full bg-[var(--bg-input)] px-3 py-1 text-xs font-bold text-[var(--text-primary)]">
               {selectedCutIds.length} selected
             </span>
             <button
               type="button"
               onClick={onClearCutSelection}
-              className="rounded-full border border-[var(--border-hairline)] bg-white px-3 py-1 text-xs font-medium text-[#5C5954] hover:text-[#141414]"
+              className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               Deselect
             </button>
@@ -1183,7 +1183,7 @@ export function StepCuts({
                   ? onClearCutSelection()
                   : onSelectAllFilteredCuts(evaluatedCuts.map((e) => e.cut.id))
               }
-              className="rounded-full border border-[var(--border-hairline)] px-3 py-1 text-xs font-medium text-[#141414] hover:bg-[#F6F4F0]"
+              className="rounded-full border border-[var(--border-hairline)] px-3 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-input)]"
             >
               {selectedCutIds.length === evaluatedCuts.length && evaluatedCuts.length > 0
                 ? 'Deselect all cuts'
@@ -1192,7 +1192,7 @@ export function StepCuts({
             <button
               type="button"
               onClick={onClearAllCuts}
-              className="rounded-full px-3 py-1 text-xs font-medium text-[#5C5954] hover:bg-[#FCECEC] hover:text-[#B42318]"
+              className="rounded-full px-3 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--status-err-bg)] hover:text-[var(--status-err-text)]"
             >
               Clear all cuts
             </button>
@@ -1228,25 +1228,25 @@ export function StepCuts({
             aria-expanded={options.expanded}
             className="flex min-w-0 flex-1 items-center gap-3 text-left"
           >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F6F4F0] text-[#5C5954]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-input)] text-[var(--text-secondary)]">
               <FileVideo className="h-4 w-4" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="min-w-0 flex-1 truncate text-sm font-bold text-[#141414]">
+                <span className="min-w-0 flex-1 truncate text-sm font-bold text-[var(--text-primary)]">
                   {src.name}
                 </span>
                 {isSelectedOutsidePool && (
-                  <span className="shrink-0 rounded-full bg-[#EFECE6] px-2 py-0.5 text-[10px] font-semibold text-[#5C5954]">
+                  <span className="shrink-0 rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
                     Has staged cuts
                   </span>
                 )}
               </div>
-              <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[#5C5954]">
+              <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-[var(--text-secondary)]">
                 <span className="whitespace-nowrap">{src.duration ? formatDurationHuman(src.duration) : '--'}</span>
                 <span className="whitespace-nowrap">{src.width ?? '--'}×{src.height ?? '--'}</span>
                 {src.status === 'unreadable' && (
-                  <span className="whitespace-nowrap font-semibold text-[#B42318]">· Unreadable</span>
+                  <span className="whitespace-nowrap font-semibold text-[var(--status-err-text)]">· Unreadable</span>
                 )}
               </div>
             </div>
@@ -1256,10 +1256,10 @@ export function StepCuts({
             <span
               className={`font-mono-tabular rounded-full px-3 py-1 text-xs font-semibold ${
                 blockedHere > 0
-                  ? 'bg-[#FCECEC] text-[#B42318]'
+                  ? 'bg-[var(--status-err-bg)] text-[var(--status-err-text)]'
                   : videoCuts.length > 0
-                    ? 'bg-[#FFF1EB] text-[#C24515]'
-                    : 'bg-[#F6F4F0] text-[#5C5954]'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'bg-[var(--bg-input)] text-[var(--text-secondary)]'
               }`}
             >
               {videoCuts.length} {videoCuts.length === 1 ? 'cut' : 'cuts'}
@@ -1281,8 +1281,8 @@ export function StepCuts({
                 aria-pressed={previewOpen}
                 className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold transition-colors ${
                   previewOpen
-                    ? 'border-[#141414] bg-[#141414] text-white'
-                    : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#141414] hover:border-[#141414]'
+                    ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 {previewOpen ? (
@@ -1303,7 +1303,7 @@ export function StepCuts({
               type="button"
               onClick={options.onToggleExpand}
               aria-label={options.expanded ? `Collapse ${src.name}` : `Expand ${src.name}`}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               {options.expanded ? (
                 <ChevronUp className="h-4 w-4" aria-hidden="true" />
@@ -1315,7 +1315,7 @@ export function StepCuts({
         </div>
 
         {options.expanded && (
-          <div className="border-t border-[var(--border-hairline)] bg-[#FAF9F6] p-4 space-y-4">
+          <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-4 space-y-4">
             {previewOpen && (
               <InlineCardPreview
                 source={src}
@@ -1326,7 +1326,7 @@ export function StepCuts({
               />
             )}
 
-            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-3.5">
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-3.5">
               <VideoCutsEntryTabs
                 compact
                 videoName={src.name}
@@ -1346,7 +1346,7 @@ export function StepCuts({
             </div>
 
             {videoCuts.length === 0 ? (
-              <p className="py-1 text-center text-xs text-[#78746E]">
+              <p className="py-1 text-center text-xs text-[var(--text-muted)]">
                 No cuts for {src.name} yet — add timestamps above or paste into Global cuts import.
               </p>
             ) : (
@@ -1413,7 +1413,7 @@ export function StepCuts({
           <div
             role="group"
             aria-label="Output combine mode"
-            className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
+            className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1"
           >
             <button
               type="button"
@@ -1421,8 +1421,8 @@ export function StepCuts({
               aria-pressed={outputCombineMode === 'separate'}
               className={`min-h-[34px] rounded-full px-4 text-xs font-semibold whitespace-nowrap transition-colors ${
                 outputCombineMode === 'separate'
-                  ? 'bg-[#141414] text-white'
-                  : 'text-[#5C5954] hover:text-[#141414]'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               Separate files
@@ -1433,11 +1433,11 @@ export function StepCuts({
               aria-pressed={outputCombineMode === 'merge'}
               className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-4 text-xs font-semibold whitespace-nowrap transition-colors ${
                 outputCombineMode === 'merge'
-                  ? 'bg-[#141414] text-white'
-                  : 'text-[#5C5954] hover:text-[#141414]'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
-              <Layers className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+              <Layers className="h-3.5 w-3.5 text-[var(--btn-primary-accent)]" aria-hidden="true" />
               <span>Merge into one</span>
             </button>
           </div>
@@ -1450,9 +1450,9 @@ export function StepCuts({
                 onChange={(e) => onChangeMergedReelName(e.target.value)}
                 placeholder="Merged output name"
                 aria-label="Merged output filename"
-                className="min-h-[34px] w-48 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] focus:border-[#141414] focus:bg-white focus-visible:outline-none"
+                className="min-h-[34px] w-48 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none"
               />
-              <span className="font-mono-tabular rounded-full bg-[#FFF1EB] px-3 py-1 text-xs font-bold text-[#C24515]">
+              <span className="font-mono-tabular rounded-full bg-[var(--accent-soft)] px-3 py-1 text-xs font-bold text-[var(--accent-text)]">
                 {mergedSequenceParts.length} {mergedSequenceParts.length === 1 ? 'part' : 'parts'} ·{' '}
                 {mergedTotalDuration > 0 ? formatDurationHuman(mergedTotalDuration) : '--'}
               </span>
@@ -1462,8 +1462,8 @@ export function StepCuts({
                 aria-pressed={mergePreviewOpen}
                 className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full border px-3 text-xs font-semibold ${
                   mergePreviewOpen
-                    ? 'border-[#141414] bg-[#141414] text-white'
-                    : 'border-[var(--border-hairline)] bg-white text-[#141414] hover:border-[#141414]'
+                    ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 {mergePreviewOpen ? (
@@ -1487,7 +1487,7 @@ export function StepCuts({
           disabled={!canUndo}
           onClick={onUndo}
           title={undoLabel ? `Undo: ${undoLabel} (Ctrl/Cmd+Z)` : 'Nothing to undo yet'}
-          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6] disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
         >
           <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
           <span>{undoLabel ? `Undo (${undoLabel})` : 'Undo'}</span>
@@ -1497,10 +1497,10 @@ export function StepCuts({
       {outputCombineMode === 'merge' && cuts.length > 0 && (
         <div className="space-y-2 border-t border-[var(--border-hairline)] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-[#5C5954]">
+            <span className="font-semibold text-[var(--text-secondary)]">
               Merged playback order ({evaluatedCuts.length} staged):
             </span>
-            <span className="text-[11px] text-[#78746E]">
+            <span className="text-[11px] text-[var(--text-muted)]">
               Use arrows to reorder before encoding into one continuous clip
             </span>
           </div>
@@ -1508,13 +1508,13 @@ export function StepCuts({
             {evaluatedCuts.map((item, idx) => (
               <div
                 key={item.cut.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] pl-3 pr-1.5 py-1 text-xs"
+                className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] pl-3 pr-1.5 py-1 text-xs"
               >
-                <span className="font-mono-tabular font-bold text-[#C24515]">#{idx + 1}</span>
-                <span className="max-w-[140px] truncate font-semibold text-[#141414]">
+                <span className="font-mono-tabular font-bold text-[var(--accent-text)]">#{idx + 1}</span>
+                <span className="max-w-[140px] truncate font-semibold text-[var(--text-primary)]">
                   {item.cut.name}
                 </span>
-                <span className="font-mono-tabular text-[11px] text-[#78746E]">
+                <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                   {item.validation.totalDuration > 0
                     ? formatDurationHuman(item.validation.totalDuration)
                     : '--'}
@@ -1524,7 +1524,7 @@ export function StepCuts({
                   disabled={idx === 0}
                   onClick={() => onMoveCut(item.cut.id, -1)}
                   aria-label={`Move ${item.cut.name} earlier`}
-                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
                 >
                   <ArrowUp className="h-3 w-3 -rotate-90" aria-hidden="true" />
                 </button>
@@ -1533,7 +1533,7 @@ export function StepCuts({
                   disabled={idx === evaluatedCuts.length - 1}
                   onClick={() => onMoveCut(item.cut.id, 1)}
                   aria-label={`Move ${item.cut.name} later`}
-                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-white text-[#5C5954] hover:text-[#141414] disabled:opacity-35"
+                  className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-35"
                 >
                   <ArrowDown className="h-3 w-3 -rotate-90" aria-hidden="true" />
                 </button>
@@ -1588,15 +1588,15 @@ export function StepCuts({
               {singleSource && (
                 <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-4">
                   <div>
-                    <h2 className="font-display text-base font-bold text-[#141414]">
+                    <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
                       Add cuts for {singleSource.name}
                     </h2>
-                    <p className="mt-0.5 text-xs text-[#5C5954]">
+                    <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                       Type timestamps (synced with I / O keys) or paste JSON / plain lines for this clip.
                     </p>
                   </div>
 
-                  <div className="rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-4">
+                  <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4">
                     <VideoCutsEntryTabs
                       videoName={singleSource.name}
                       videoDuration={duration > 0 ? duration : singleSource.duration}
@@ -1636,13 +1636,13 @@ export function StepCuts({
                   type="button"
                   onClick={() => setSingleExtrasOpen((o) => !o)}
                   aria-expanded={singleExtrasOpen}
-                  className="flex w-full items-center justify-between px-5 py-3.5 text-left text-xs font-semibold text-[#141414] hover:bg-[#F9F8F6]"
+                  className="flex w-full items-center justify-between px-5 py-3.5 text-left text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface-soft)]"
                 >
                   <span>Import SRT subtitles or multi-file JSON</span>
                   {singleExtrasOpen ? (
-                    <ChevronUp className="h-4 w-4 text-[#5C5954]" aria-hidden="true" />
+                    <ChevronUp className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
                   ) : (
-                    <ChevronDown className="h-4 w-4 text-[#5C5954]" aria-hidden="true" />
+                    <ChevronDown className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
                   )}
                 </button>
                 {singleExtrasOpen && (
@@ -1666,13 +1666,13 @@ export function StepCuts({
           <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
                   {singleSource ? `Cuts for ${singleSource.name}` : 'Cuts'} ({singleVideoCuts.length})
                 </h2>
-                <p className="font-mono-tabular mt-0.5 text-xs text-[#5C5954]">
+                <p className="font-mono-tabular mt-0.5 text-xs text-[var(--text-secondary)]">
                   {singleVideoCuts.length - singleVideoCuts.filter((c) => !c.validation.valid).length} valid
                   {blockedCount > 0 && (
-                    <span className="ml-2 font-semibold text-[#B42318]">
+                    <span className="ml-2 font-semibold text-[var(--status-err-text)]">
                       · {blockedCount} blocked
                     </span>
                   )}
@@ -1684,7 +1684,7 @@ export function StepCuts({
                   <button
                     type="button"
                     onClick={onClearCutSelection}
-                    className="rounded-full border border-[var(--border-hairline)] px-3 py-1 text-xs font-medium text-[#5C5954]"
+                    className="rounded-full border border-[var(--border-hairline)] px-3 py-1 text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Deselect ({selectedCutIds.length})
                   </button>
@@ -1700,7 +1700,7 @@ export function StepCuts({
             </div>
 
             {singleVideoCuts.length === 0 ? (
-              <p className="py-8 text-center text-sm text-[#5C5954]">
+              <p className="py-8 text-center text-sm text-[var(--text-secondary)]">
                 Mark cuts with <kbd className="font-mono-tabular font-semibold">I</kbd> /{' '}
                 <kbd className="font-mono-tabular font-semibold">O</kbd>, or use the Type / Paste tabs beside the preview.
               </p>
@@ -1837,13 +1837,13 @@ export function StepCuts({
           {(bulkPreviewOpen || activeCutId !== null) && (
             <div className="space-y-2">
               <div className="flex items-center justify-between px-1">
-                <span className="text-xs font-semibold text-[#5C5954]">
-                  Focused preview: <strong className="text-[#141414]">{focusedSource?.name ?? 'None'}</strong>
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  Focused preview: <strong className="text-[var(--text-primary)]">{focusedSource?.name ?? 'None'}</strong>
                 </span>
                 <button
                   type="button"
                   onClick={() => setBulkPreviewOpen(false)}
-                  className="text-xs font-medium text-[#5C5954] hover:text-[#141414]"
+                  className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Hide scrub player
                 </button>
@@ -1885,11 +1885,11 @@ export function StepCuts({
           {renderUnassignedCard()}
           {renderBulkActionsToolbar()}
 
-          <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white/95 px-5 py-3.5 shadow-[var(--shadow-card)] backdrop-blur-sm">
+          <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/95 px-5 py-3.5 shadow-[var(--shadow-card)] backdrop-blur-sm">
             <div className="flex flex-wrap items-center gap-3">
               <div className="relative w-64">
                 <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78746E]"
+                  className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
                   aria-hidden="true"
                 />
                 <input
@@ -1902,11 +1902,11 @@ export function StepCuts({
                   }}
                   placeholder={`Search ${groupedSources.length.toLocaleString()} videos…`}
                   aria-label="Filter videos in bulk mode"
-                  className="min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] pl-8 pr-3 text-xs text-[#141414]"
+                  className="min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] pl-8 pr-3 text-xs text-[var(--text-primary)]"
                 />
               </div>
 
-              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414]">
+              <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)]">
                 <input
                   type="checkbox"
                   checked={onlyWithCuts}
@@ -1915,14 +1915,14 @@ export function StepCuts({
                     setBulkScrollTop(0);
                     if (bulkScrollRef.current) bulkScrollRef.current.scrollTop = 0;
                   }}
-                  className="h-3.5 w-3.5 accent-[#141414]"
+                  className="h-3.5 w-3.5 accent-[#F26B35]"
                 />
                 <span>Show only videos with cuts ({videosWithCutsCount})</span>
               </label>
             </div>
 
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="font-mono-tabular text-[#5C5954]">
+              <span className="font-mono-tabular text-[var(--text-secondary)]">
                 Showing {filteredBulkVideos.length.toLocaleString()} videos
               </span>
               {videosWithCutsCount > 0 && videosWithCutsCount <= 40 && (
@@ -1935,7 +1935,7 @@ export function StepCuts({
                     }
                     setBulkExpandedIds(next);
                   }}
-                  className="rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 py-1 font-medium text-[#141414] hover:bg-[#EFECE6]"
+                  className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-1 font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                 >
                   Expand with cuts
                 </button>
@@ -1944,7 +1944,7 @@ export function StepCuts({
                 <button
                   type="button"
                   onClick={() => setBulkExpandedIds(new Set())}
-                  className="rounded-full border border-[var(--border-hairline)] px-3 py-1 font-medium text-[#5C5954] hover:text-[#141414]"
+                  className="rounded-full border border-[var(--border-hairline)] px-3 py-1 font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Collapse all
                 </button>
@@ -1953,7 +1953,7 @@ export function StepCuts({
           </div>
 
           {filteredBulkVideos.length === 0 ? (
-            <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-white py-12 text-center text-sm text-[#5C5954] shadow-[var(--shadow-card)]">
+            <div className="overflow-hidden rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] py-12 text-center text-sm text-[var(--text-secondary)] shadow-[var(--shadow-card)]">
               {onlyWithCuts
                 ? 'No videos have staged cuts yet. Uncheck "Show only videos with cuts" or paste multi-file JSON above.'
                 : 'No selected videos match your search filter.'}
@@ -2012,18 +2012,18 @@ export function StepCuts({
         </div>
       )}
 
-      <div className="sticky bottom-0 z-30 flex flex-col gap-3 rounded-3xl border border-[var(--border-hairline)] bg-white/95 px-6 py-4 shadow-[var(--shadow-card)] backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="sticky bottom-0 z-30 flex flex-col gap-3 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)]/95 px-6 py-4 shadow-[var(--shadow-card)] backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-5 py-2 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6]"
+          className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-5 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
         >
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Back: Source</span>
         </button>
 
         {blockedSummary && (
-          <div className="flex items-center gap-2 rounded-full bg-[#FFF1EB] px-4 py-1.5 text-xs font-semibold text-[#C24515]">
+          <div className="flex items-center gap-2 rounded-full bg-[var(--accent-soft)] px-4 py-1.5 text-xs font-semibold text-[var(--accent-text)]">
             <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span className="break-words">{blockedSummary} (fix before queueing)</span>
           </div>
@@ -2032,7 +2032,7 @@ export function StepCuts({
         <button
           type="button"
           onClick={onNext}
-          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[#141414] px-6 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#2A2A2A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+          className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-6 py-2 text-sm font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
         >
           <span>Next: Output</span>
           <ArrowRight className="h-4 w-4" aria-hidden="true" />

@@ -262,10 +262,16 @@ export default function App() {
     setOpenSourceIds(Array.from(openSourcesRef.current));
   }, []);
 
-  // Sync reducedMotion preference class on <html>
+  // Sync reducedMotion & theme classes on <html>
   useEffect(() => {
     document.documentElement.classList.toggle('reduce-motion', settings.reducedMotion);
   }, [settings.reducedMotion]);
+
+  useEffect(() => {
+    const isDark = settings.theme === 'dark';
+    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+  }, [settings.theme]);
 
   // Progressive non-blocking source prober
   const runProgressiveProbing = useCallback((items: IndexedSourceFile[]) => {
@@ -412,6 +418,17 @@ export default function App() {
   const handleUpdateSettings = useCallback((next: AppSettings) => {
     setSettings(next);
     saveSettings(next);
+  }, []);
+
+  const handleToggleTheme = useCallback(() => {
+    setSettings((prev) => {
+      const next: AppSettings = {
+        ...prev,
+        theme: prev.theme === 'dark' ? 'light' : 'dark',
+      };
+      saveSettings(next);
+      return next;
+    });
   }, []);
 
   const handleAddFiles = useCallback(async () => {
@@ -1183,17 +1200,19 @@ export default function App() {
         onNewClip={handleNewClip}
         clipCount={clips.length}
         activeQueueCount={activeQueueCount}
+        theme={settings.theme}
+        onToggleTheme={handleToggleTheme}
       />
 
       <div className="min-w-0 flex-1 pb-12">
         {notice && (
           <div role="status" aria-live="polite" className="mx-auto mt-4 max-w-[1280px] px-6">
-            <div className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border-hairline)] bg-white px-4 py-3 text-sm text-[#141414] shadow-[var(--shadow-card)]">
+            <div className="flex items-center justify-between gap-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] px-4 py-3 text-sm text-[var(--text-primary)] shadow-[var(--shadow-card)]">
               <span>{notice}</span>
               <button
                 type="button"
                 onClick={() => setNotice(null)}
-                className="rounded-full px-3 py-1 text-xs font-semibold text-[#5C5954] hover:bg-[#F6F4F0] hover:text-[#141414]"
+                className="rounded-full px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-input)] hover:text-[var(--text-primary)]"
               >
                 Dismiss
               </button>
@@ -1342,12 +1361,12 @@ export default function App() {
           aria-label="Output file already exists"
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
         >
-          <div className="w-full max-w-md rounded-3xl border border-[var(--border-hairline)] bg-white p-6 shadow-2xl space-y-4">
-            <h2 className="font-display text-lg font-bold text-[#141414]">
+          <div className="w-full max-w-md rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-2xl space-y-4">
+            <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
               Output file already exists
             </h2>
-            <p className="text-sm text-[#5C5954]">
-              <span className="font-mono-tabular font-semibold text-[#141414]">
+            <p className="text-sm text-[var(--text-secondary)]">
+              <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
                 {clashPrompt.fileName}
               </span>{' '}
               already exists in the output directory. Skip cutting this clip, keep both, or
@@ -1355,7 +1374,7 @@ export default function App() {
             </p>
 
             {clashPrompt.batchId && (
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl bg-[#F6F4F0] px-3.5 py-2.5 text-xs font-medium text-[#141414]">
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl bg-[var(--bg-input)] px-3.5 py-2.5 text-xs font-medium text-[var(--text-primary)]">
                 <input
                   type="checkbox"
                   checked={clashPrompt.applyToBatch}
@@ -1364,7 +1383,7 @@ export default function App() {
                       curr ? { ...curr, applyToBatch: e.target.checked } : null,
                     )
                   }
-                  className="h-4 w-4 rounded accent-[#141414]"
+                  className="h-4 w-4 rounded accent-[#F26B35]"
                 />
                 <span>Apply this choice to remaining existing files in batch</span>
               </label>
@@ -1378,7 +1397,7 @@ export default function App() {
                   setClashPrompt(null);
                   resolve('skip', applyToBatch);
                 }}
-                className="min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 py-2 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6]"
+                className="min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
               >
                 Skip
               </button>
@@ -1389,7 +1408,7 @@ export default function App() {
                   setClashPrompt(null);
                   resolve('rename', applyToBatch);
                 }}
-                className="min-h-[40px] rounded-full bg-[#141414] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+                className="min-h-[40px] rounded-full bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
               >
                 Keep both (Rename)
               </button>
@@ -1400,7 +1419,7 @@ export default function App() {
                   setClashPrompt(null);
                   resolve('overwrite', applyToBatch);
                 }}
-                className="min-h-[40px] rounded-full border border-[#B42318]/40 bg-[#FCECEC] px-4 py-2 text-xs font-semibold text-[#B42318] hover:bg-[#F9DADA]"
+                className="min-h-[40px] rounded-full border border-[#B42318]/40 bg-[var(--status-err-bg)] px-4 py-2 text-xs font-semibold text-[var(--status-err-text)] hover:bg-[var(--status-err-bg-hover)]"
               >
                 Overwrite
               </button>

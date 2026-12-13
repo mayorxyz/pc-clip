@@ -288,10 +288,10 @@ export function SmartGeneratorsPanel({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-display text-base font-bold text-[#141414]">
+          <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
             Remove section &amp; Split generators
           </h2>
-          <p className="mt-0.5 text-xs text-[#5C5954]">
+          <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
             Cut out unwanted middles into one kept clip, or split videos at points / equal lengths.
           </p>
         </div>
@@ -301,7 +301,7 @@ export function SmartGeneratorsPanel({
             <div
               role="group"
               aria-label="Generator target scope"
-              className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-0.5"
+              className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5"
             >
               <button
                 type="button"
@@ -311,8 +311,8 @@ export function SmartGeneratorsPanel({
                 }}
                 className={`min-h-[30px] rounded-full px-3 text-xs font-semibold whitespace-nowrap ${
                   !applyToAllSelected
-                    ? 'bg-[#141414] text-white'
-                    : 'text-[#5C5954] hover:text-[#141414]'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 This video
@@ -325,8 +325,8 @@ export function SmartGeneratorsPanel({
                 }}
                 className={`min-h-[30px] rounded-full px-3 text-xs font-semibold whitespace-nowrap ${
                   applyToAllSelected
-                    ? 'bg-[#141414] text-white'
-                    : 'text-[#5C5954] hover:text-[#141414]'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 All selected ({selectedSources.length})
@@ -337,7 +337,7 @@ export function SmartGeneratorsPanel({
           <div
             role="tablist"
             aria-label="Generator mode"
-            className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-0.5"
+            className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-0.5"
           >
             <button
               type="button"
@@ -350,8 +350,8 @@ export function SmartGeneratorsPanel({
               }}
               className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap ${
                 genMode === 'remove'
-                  ? 'bg-[#141414] text-white'
-                  : 'text-[#5C5954] hover:text-[#141414]'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
@@ -368,8 +368,8 @@ export function SmartGeneratorsPanel({
               }}
               className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold whitespace-nowrap ${
                 genMode === 'split'
-                  ? 'bg-[#141414] text-white'
-                  : 'text-[#5C5954] hover:text-[#141414]'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Split className="h-3.5 w-3.5" aria-hidden="true" />
@@ -380,9 +380,9 @@ export function SmartGeneratorsPanel({
       </div>
 
       {genMode === 'remove' ? (
-        <div className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-4">
+        <div className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="font-semibold text-[#141414]">
+            <span className="font-semibold text-[var(--text-primary)]">
               Ranges to remove ({removeRanges.length})
             </span>
             <button
@@ -397,7 +397,7 @@ export function SmartGeneratorsPanel({
                   },
                 ])
               }
-              className="inline-flex items-center gap-1 font-semibold text-[#C24515] hover:underline"
+              className="inline-flex items-center gap-1 font-semibold text-[var(--accent-text)] hover:underline"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Add another range to remove</span>
@@ -407,7 +407,7 @@ export function SmartGeneratorsPanel({
           <div className="space-y-2">
             {removeRanges.map((row, idx) => (
               <div key={row.id} className="flex flex-wrap items-center gap-2">
-                <span className="font-mono-tabular w-6 text-xs font-semibold text-[#78746E]">
+                <span className="font-mono-tabular w-6 text-xs font-semibold text-[var(--text-muted)]">
                   #{idx + 1}
                 </span>
                 <input
@@ -420,7 +420,7 @@ export function SmartGeneratorsPanel({
                   }
                   aria-label={`Remove range ${idx + 1} start`}
                   placeholder="00:00:10"
-                  className="font-mono-tabular min-h-[34px] w-32 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-semibold text-[#141414]"
+                  className="font-mono-tabular min-h-[34px] w-32 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                 />
                 {!applyToAllSelected && (
                   <button
@@ -434,12 +434,12 @@ export function SmartGeneratorsPanel({
                         ),
                       )
                     }
-                    className="text-[11px] font-semibold text-[#C24515] hover:underline"
+                    className="text-[11px] font-semibold text-[var(--accent-text)] hover:underline"
                   >
                     In
                   </button>
                 )}
-                <span className="text-xs text-[#78746E]">→</span>
+                <span className="text-xs text-[var(--text-muted)]">→</span>
                 <input
                   type="text"
                   value={row.endText}
@@ -450,7 +450,7 @@ export function SmartGeneratorsPanel({
                   }
                   aria-label={`Remove range ${idx + 1} end`}
                   placeholder="00:00:25"
-                  className="font-mono-tabular min-h-[34px] w-32 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-semibold text-[#141414]"
+                  className="font-mono-tabular min-h-[34px] w-32 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                 />
                 {!applyToAllSelected && (
                   <button
@@ -464,7 +464,7 @@ export function SmartGeneratorsPanel({
                         ),
                       )
                     }
-                    className="text-[11px] font-semibold text-[#C24515] hover:underline"
+                    className="text-[11px] font-semibold text-[var(--accent-text)] hover:underline"
                   >
                     Out
                   </button>
@@ -476,7 +476,7 @@ export function SmartGeneratorsPanel({
                       setRemoveRanges((prev) => prev.filter((r) => r.id !== row.id))
                     }
                     aria-label={`Delete removed range ${idx + 1}`}
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#B42318]"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--status-err-text)]"
                   >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
@@ -492,14 +492,16 @@ export function SmartGeneratorsPanel({
               onChange={(e) => setRemoveClipName(e.target.value)}
               placeholder="Clip name or suffix (optional)"
               aria-label="Output clip name for kept sections"
-              className="min-h-[36px] min-w-[180px] flex-1 max-w-xs rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs text-[#141414]"
+              className="min-h-[36px] min-w-[180px] flex-1 max-w-xs rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 text-xs text-[var(--text-primary)]"
             />
 
             <div className="flex flex-wrap items-center gap-3">
               {!applyToAllSelected && focusedPreview && (
                 <span
                   className={`font-mono-tabular text-xs font-medium ${
-                    focusedPreview.valid ? 'text-[#136F3E]' : 'text-[#B42318]'
+                    focusedPreview.valid
+                      ? 'text-[var(--status-ok-text)]'
+                      : 'text-[var(--status-err-text)]'
                   }`}
                 >
                   {focusedPreview.text}
@@ -509,9 +511,9 @@ export function SmartGeneratorsPanel({
               <button
                 type="button"
                 onClick={handleGenerateRemove}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#141414] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 py-1.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
               >
-                <Scissors className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                <Scissors className="h-3.5 w-3.5 text-[var(--btn-primary-accent)]" aria-hidden="true" />
                 <span>
                   {applyToAllSelected && selectedSources.length > 1
                     ? `Remove sections (${selectedSources.length} videos)`
@@ -522,12 +524,12 @@ export function SmartGeneratorsPanel({
           </div>
         </div>
       ) : (
-        <div className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-4">
+        <div className="space-y-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
               role="tablist"
               aria-label="Split mode"
-              className="inline-flex rounded-full border border-[var(--border-hairline)] bg-white p-0.5"
+              className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] p-0.5"
             >
               <button
                 type="button"
@@ -539,8 +541,8 @@ export function SmartGeneratorsPanel({
                 }}
                 className={`min-h-[28px] rounded-full px-3 text-xs font-semibold ${
                   splitSubMode === 'equal'
-                    ? 'bg-[#141414] text-white'
-                    : 'text-[#5C5954] hover:text-[#141414]'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 Equal lengths
@@ -555,8 +557,8 @@ export function SmartGeneratorsPanel({
                 }}
                 className={`min-h-[28px] rounded-full px-3 text-xs font-semibold ${
                   splitSubMode === 'points'
-                    ? 'bg-[#141414] text-white'
-                    : 'text-[#5C5954] hover:text-[#141414]'
+                    ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 At points
@@ -564,7 +566,7 @@ export function SmartGeneratorsPanel({
             </div>
 
             {splitSubMode === 'equal' && (
-              <span className="text-[11px] text-[#5C5954]">
+              <span className="text-[11px] text-[var(--text-secondary)]">
                 Last piece under 3s merges into previous
               </span>
             )}
@@ -572,7 +574,7 @@ export function SmartGeneratorsPanel({
 
           {splitSubMode === 'equal' ? (
             <div className="flex flex-wrap items-center gap-2.5">
-              <label className="text-xs font-semibold text-[#141414]">Every (seconds):</label>
+              <label className="text-xs font-semibold text-[var(--text-primary)]">Every (seconds):</label>
               <input
                 type="number"
                 min={1}
@@ -580,7 +582,7 @@ export function SmartGeneratorsPanel({
                 value={equalIntervalText}
                 onChange={(e) => setEqualIntervalText(e.target.value)}
                 aria-label="Equal split interval seconds"
-                className="font-mono-tabular min-h-[34px] w-24 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-bold text-[#141414]"
+                className="font-mono-tabular min-h-[34px] w-24 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-bold text-[var(--text-primary)]"
               />
               {[15, 30, 60, 300].map((sec) => (
                 <button
@@ -589,8 +591,8 @@ export function SmartGeneratorsPanel({
                   onClick={() => setEqualIntervalText(String(sec))}
                   className={`font-mono-tabular min-h-[28px] rounded-full border px-2.5 text-xs font-semibold ${
                     equalIntervalText === String(sec)
-                      ? 'border-[#141414] bg-[#141414] text-white'
-                      : 'border-[var(--border-hairline)] bg-white text-[#5C5954] hover:text-[#141414]'
+                      ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {sec >= 60 ? `${sec / 60}m` : `${sec}s`}
@@ -600,7 +602,7 @@ export function SmartGeneratorsPanel({
           ) : (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="text-[#5C5954]">
+                <span className="text-[var(--text-secondary)]">
                   Comma or line-separated timestamps (e.g. 00:00:30, 00:01:45)
                 </span>
                 {!applyToAllSelected && (
@@ -610,7 +612,7 @@ export function SmartGeneratorsPanel({
                       const marker = formatTimecode(currentTime, true);
                       setSplitPointsText((prev) => (prev.trim() ? `${prev.trim()}, ${marker}` : marker));
                     }}
-                    className="font-semibold text-[#C24515] hover:underline"
+                    className="font-semibold text-[var(--accent-text)] hover:underline"
                   >
                     + Add split at playhead ({formatTimecode(currentTime, false)})
                   </button>
@@ -622,7 +624,7 @@ export function SmartGeneratorsPanel({
                 onChange={(e) => setSplitPointsText(e.target.value)}
                 placeholder="00:00:30, 00:01:15"
                 aria-label="Split points timestamps"
-                className="font-mono-tabular min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs text-[#141414]"
+                className="font-mono-tabular min-h-[36px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 text-xs text-[var(--text-primary)]"
               />
             </div>
           )}
@@ -634,14 +636,16 @@ export function SmartGeneratorsPanel({
               onChange={(e) => setSplitPrefix(e.target.value)}
               placeholder="Clip name prefix (e.g. part)"
               aria-label="Split clip name prefix"
-              className="min-h-[36px] min-w-[160px] max-w-xs rounded-full border border-[var(--border-hairline)] bg-white px-3.5 text-xs text-[#141414]"
+              className="min-h-[36px] min-w-[160px] max-w-xs rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 text-xs text-[var(--text-primary)]"
             />
 
             <div className="flex flex-wrap items-center gap-3">
               {!applyToAllSelected && focusedPreview && (
                 <span
                   className={`font-mono-tabular text-xs font-medium ${
-                    focusedPreview.valid ? 'text-[#136F3E]' : 'text-[#B42318]'
+                    focusedPreview.valid
+                      ? 'text-[var(--status-ok-text)]'
+                      : 'text-[var(--status-err-text)]'
                   }`}
                 >
                   {focusedPreview.text}
@@ -651,9 +655,9 @@ export function SmartGeneratorsPanel({
               <button
                 type="button"
                 onClick={handleGenerateSplit}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#141414] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 py-1.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
               >
-                <Split className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                <Split className="h-3.5 w-3.5 text-[var(--btn-primary-accent)]" aria-hidden="true" />
                 <span>
                   {applyToAllSelected && selectedSources.length > 1
                     ? `Split ${selectedSources.length} videos`
@@ -668,7 +672,7 @@ export function SmartGeneratorsPanel({
       {errorMsg && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-2xl bg-[#FCECEC] px-3.5 py-2 text-xs font-medium text-[#B42318]"
+          className="flex items-center gap-2 rounded-2xl bg-[var(--status-err-bg)] px-3.5 py-2 text-xs font-medium text-[var(--status-err-text)]"
         >
           <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>{errorMsg}</span>
@@ -676,7 +680,7 @@ export function SmartGeneratorsPanel({
       )}
 
       {statusMsg && !errorMsg && (
-        <div className="rounded-2xl bg-[#E8F5EE] px-3.5 py-2 text-xs font-semibold text-[#136F3E]">
+        <div className="rounded-2xl bg-[var(--status-ok-bg)] px-3.5 py-2 text-xs font-semibold text-[var(--status-ok-text)]">
           {statusMsg}
         </div>
       )}

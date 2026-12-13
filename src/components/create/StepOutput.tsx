@@ -255,15 +255,15 @@ export function StepOutput({
         <div
           role="alert"
           data-testid="mixed-dims-fps-blocker"
-          className="flex flex-col gap-3 rounded-3xl border-2 border-[#B42318]/45 bg-[#FCECEC] p-5 text-[#7A271A] sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-3xl border-2 border-[var(--status-err-text)]/45 bg-[var(--status-err-bg)] p-5 text-[var(--status-err-deep)] sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-3">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[#B42318]" aria-hidden="true" />
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--status-err-text)]" aria-hidden="true" />
             <div>
-              <h2 className="font-display text-sm font-bold text-[#7A271A]">
+              <h2 className="font-display text-sm font-bold text-[var(--status-err-deep)]">
                 Mixed frame sizes or FPS detected across joined parts
               </h2>
-              <p className="mt-0.5 text-xs text-[#7A271A]">
+              <p className="mt-0.5 text-xs text-[var(--status-err-deep)]">
                 {mixedDimsViolations[0]?.specInspection?.reasons.join(' · ')}. Pick an explicit{' '}
                 <strong>Aspect Ratio (not Original)</strong> and a fixed{' '}
                 <strong>Resolution (1080p, 720p, 480p, or Custom)</strong> below before queueing.
@@ -284,7 +284,7 @@ export function StepOutput({
       {mixedDimsViolations.length === 0 && mixedSpecOutputs.length > 0 && (
         <div
           data-testid="mixed-spec-exact-notice"
-          className="flex items-start gap-3 rounded-3xl border border-[#F26B35]/40 bg-[#FFF1EB] p-4 text-xs text-[#C24515]"
+          className="flex items-start gap-3 rounded-3xl border border-[#F26B35]/40 bg-[var(--accent-soft)] p-4 text-xs text-[var(--accent-text)]"
         >
           <Film className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <div>
@@ -307,7 +307,7 @@ export function StepOutput({
       {(overlapWarningCount > 0 || autoNumberedCount > 0) && (
         <div className="flex flex-wrap items-center gap-3">
           {overlapWarningCount > 0 && (
-            <div className="inline-flex items-center gap-2 rounded-full border border-[#F59E0B]/45 bg-[#FEF3C7] px-3.5 py-1.5 text-xs font-semibold text-[#B45309]">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[#F59E0B]/45 bg-[var(--status-warn-bg)] px-3.5 py-1.5 text-xs font-semibold text-[var(--status-warn-text)]">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>
                 {overlapWarningCount} overlapping timestamp{' '}
@@ -316,7 +316,7 @@ export function StepOutput({
             </div>
           )}
           {autoNumberedCount > 0 && (
-            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#141414]">
+            <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-semibold text-[var(--text-primary)]">
               <span>
                 {autoNumberedCount} duplicate output{' '}
                 {autoNumberedCount === 1 ? 'name' : 'names'} auto-numbered to avoid overwriting files
@@ -333,10 +333,10 @@ export function StepOutput({
           <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
                   Fit &amp; framing
                 </h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   {applyScope === 'selected' && selectedCutIds.length > 0 && outputCombineMode === 'separate'
                     ? `Applying changes to ${selectedCutIds.length} selected cut rows.`
                     : `Applying changes across all ${compiledOutputs.length} ${
@@ -349,15 +349,15 @@ export function StepOutput({
                 <div
                   role="group"
                   aria-label="Apply settings scope"
-                  className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
+                  className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1"
                 >
                   <button
                     type="button"
                     onClick={() => onChangeApplyScope('all')}
                     className={`min-h-[32px] rounded-full px-3.5 text-xs font-semibold whitespace-nowrap ${
                       applyScope === 'all'
-                        ? 'bg-[#141414] text-white'
-                        : 'text-[#5C5954] hover:text-[#141414]'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     All ({compiledOutputs.length})
@@ -373,8 +373,8 @@ export function StepOutput({
                     }
                     className={`min-h-[32px] rounded-full px-3.5 text-xs font-semibold whitespace-nowrap disabled:opacity-45 ${
                       applyScope === 'selected'
-                        ? 'bg-[#141414] text-white'
-                        : 'text-[#5C5954] hover:text-[#141414]'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     Selected only ({selectedCutIds.length})
@@ -386,8 +386,8 @@ export function StepOutput({
             {/* 5 Fit Modes */}
             <div>
               <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#141414]">Fit mode</span>
-                <span className="font-mono-tabular text-[#C24515] font-semibold">
+                <span className="font-semibold text-[var(--text-primary)]">Fit mode</span>
+                <span className="font-mono-tabular text-[var(--accent-text)] font-semibold">
                   {formatFitLabel(batchFitMode, previewFitDecision.mode)}
                 </span>
               </div>
@@ -411,14 +411,14 @@ export function StepOutput({
                       aria-pressed={active}
                       className={`rounded-2xl border px-3.5 py-2.5 text-left transition-all ${
                         active
-                          ? 'border-[#141414] bg-[#141414] text-white'
-                          : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#141414] hover:border-[#B8B2A8]'
+                          ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:border-[var(--border-hover)]'
                       }`}
                     >
                       <div className="text-xs font-bold">{item.label}</div>
                       <div
                         className={`mt-0.5 text-[11px] ${
-                          active ? 'text-[#D8D3CA]' : 'text-[#5C5954]'
+                          active ? 'opacity-75' : 'text-[var(--text-secondary)]'
                         }`}
                       >
                         {item.desc}
@@ -431,10 +431,10 @@ export function StepOutput({
 
             {/* Letterbox Color Picker */}
             {batchFitMode === 'letterbox' && (
-              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 py-3">
                 <div>
-                  <div className="text-xs font-semibold text-[#141414]">Letterbox pad color</div>
-                  <div className="font-mono-tabular text-[11px] text-[#5C5954]">
+                  <div className="text-xs font-semibold text-[var(--text-primary)]">Letterbox pad color</div>
+                  <div className="font-mono-tabular text-[11px] text-[var(--text-secondary)]">
                     {batchLetterboxColor.toUpperCase()}
                   </div>
                 </div>
@@ -448,7 +448,7 @@ export function StepOutput({
                       className={`h-7 w-7 rounded-full border transition-transform ${
                         batchLetterboxColor.toLowerCase() === hex.toLowerCase()
                           ? 'scale-110 border-[#F26B35] ring-2 ring-[#F26B35]/40'
-                          : 'border-[#B8B2A8]'
+                          : 'border-[var(--border-hover)]'
                       }`}
                       style={{ backgroundColor: hex }}
                     />
@@ -458,7 +458,7 @@ export function StepOutput({
                     value={batchLetterboxColor}
                     onChange={(e) => onApplyLetterboxColor(e.target.value)}
                     aria-label="Custom letterbox color picker"
-                    className="h-8 w-10 cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-white p-0.5"
+                    className="h-8 w-10 cursor-pointer rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-card)] p-0.5"
                   />
                 </div>
               </div>
@@ -470,8 +470,8 @@ export function StepOutput({
                 data-testid="step-output-crop-summary"
                 className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-2.5 text-xs ${
                   noneCropInfo.crops
-                    ? 'border-[#F26B35]/35 bg-[#FFF1EB] text-[#C24515]'
-                    : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#5C5954]'
+                    ? 'border-[#F26B35]/35 bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)]'
                 }`}
               >
                 <span className="font-semibold">
@@ -487,15 +487,15 @@ export function StepOutput({
 
             {/* Conditional 3x3 Crop Alignment Grid */}
             {showCropGrid && (
-              <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[#F6F4F0] p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <div className="text-xs font-semibold text-[#141414]">Crop alignment</div>
-                  <p className="mt-0.5 text-[11px] text-[#5C5954]">
+                  <div className="text-xs font-semibold text-[var(--text-primary)]">Crop alignment</div>
+                  <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                     {noneCropInfo.crops
                       ? `${noneCropInfo.label}. Pick which region stays inside the frame.`
                       : 'Pick which region stays inside the frame when cropping.'}
                   </p>
-                  <div className="font-mono-tabular mt-1.5 text-xs font-bold text-[#C24515]">
+                  <div className="font-mono-tabular mt-1.5 text-xs font-bold text-[var(--accent-text)]">
                     Anchor: {batchCropAlign}
                   </div>
                 </div>
@@ -503,7 +503,7 @@ export function StepOutput({
                 <div
                   role="radiogroup"
                   aria-label="Crop alignment 3 by 3 grid"
-                  className="grid w-[148px] shrink-0 grid-cols-3 gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-white p-2"
+                  className="grid w-[148px] shrink-0 grid-cols-3 gap-1.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-2"
                 >
                   {CROP_GRID.map((cell) => {
                     const active = batchCropAlign === cell.id;
@@ -518,13 +518,13 @@ export function StepOutput({
                         onClick={() => onApplyCropAlign(cell.id)}
                         className={`flex h-9 w-full items-center justify-center rounded-lg border transition-colors ${
                           active
-                            ? 'border-[#141414] bg-[#141414] text-[#F26B35]'
-                            : 'border-[var(--border-hairline)] bg-[#F6F4F0] text-[#78746E] hover:border-[#141414]'
+                            ? 'border-[var(--btn-primary-bg)] bg-[var(--btn-primary-bg)] text-[#F26B35]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-muted)] hover:border-[var(--border-strong)]'
                         }`}
                       >
                         <span
                           className={`h-2 w-2 rounded-full ${
-                            active ? 'bg-[#F26B35]' : 'bg-[#B8B2A8]'
+                            active ? 'bg-[#F26B35]' : 'bg-[var(--border-hover)]'
                           }`}
                         />
                       </button>
@@ -539,15 +539,15 @@ export function StepOutput({
           <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">Aspect ratio</h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Aspect ratio</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   {mixedDimsViolations.length > 0 && batchLayout === 'original'
                     ? 'Mixed frame sizes/FPS require choosing an explicit ratio (not Original).'
                     : 'Choose output frame ratio from presets or keep Original.'}
                 </p>
               </div>
               {mixedDimsViolations.length > 0 && batchLayout === 'original' && (
-                <span className="rounded-full bg-[#FCECEC] px-2.5 py-0.5 text-[11px] font-semibold text-[#B42318]">
+                <span className="rounded-full bg-[var(--status-err-bg)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--status-err-text)]">
                   Pick target ratio
                 </span>
               )}
@@ -561,19 +561,19 @@ export function StepOutput({
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="font-display text-base font-bold text-[#141414]">Resolution</h2>
-                  <p className="mt-0.5 text-xs text-[#5C5954]">
+                  <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Resolution</h2>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                     {mixedDimsViolations.length > 0 && batchResolution === 'highest'
                       ? 'Pick a fixed output resolution (1080p, 720p, 480p, or Custom) for mixed sources.'
                       : 'Defaults to Highest on every new session.'}
                   </p>
                 </div>
-                <span className="font-mono-tabular rounded-full bg-[#F6F4F0] px-3 py-1 text-xs font-bold text-[#141414]">
+                <span className="font-mono-tabular rounded-full bg-[var(--bg-input)] px-3 py-1 text-xs font-bold text-[var(--text-primary)]">
                   {previewDims.width}×{previewDims.height}
                 </span>
               </div>
 
-              <div className="grid grid-cols-5 gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1">
+              <div className="grid grid-cols-5 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
                 {(
                   [
                     { id: 'highest', label: 'Highest' },
@@ -589,8 +589,8 @@ export function StepOutput({
                     onClick={() => onApplyResolution(r.id, batchCustomWidth, batchCustomHeight)}
                     className={`min-h-[34px] rounded-full text-xs font-semibold transition-colors ${
                       batchResolution === r.id
-                        ? 'bg-[#141414] text-white'
-                        : 'text-[#5C5954] hover:text-[#141414]'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {r.label}
@@ -599,8 +599,8 @@ export function StepOutput({
               </div>
 
               {batchResolution === 'custom' && (
-                <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[#F6F4F0] px-4 py-3">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-[#141414]">
+                <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-[var(--bg-input)] px-4 py-3">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                     <span>Width</span>
                     <input
                       type="number"
@@ -615,11 +615,11 @@ export function StepOutput({
                           batchCustomHeight,
                         )
                       }
-                      className="font-mono-tabular min-h-[34px] w-24 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-bold"
+                      className="font-mono-tabular min-h-[34px] w-24 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-bold text-[var(--text-primary)]"
                     />
                   </label>
-                  <span className="text-xs text-[#78746E]">×</span>
-                  <label className="flex items-center gap-2 text-xs font-semibold text-[#141414]">
+                  <span className="text-xs text-[var(--text-muted)]">×</span>
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]">
                     <span>Height</span>
                     <input
                       type="number"
@@ -634,15 +634,15 @@ export function StepOutput({
                           Math.max(128, parseInt(e.target.value || '1920', 10)),
                         )
                       }
-                      className="font-mono-tabular min-h-[34px] w-24 rounded-full border border-[var(--border-hairline)] bg-white px-3 text-xs font-bold"
+                      className="font-mono-tabular min-h-[34px] w-24 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-bold text-[var(--text-primary)]"
                     />
                   </label>
-                  <span className="text-[11px] text-[#5C5954]">Even dimensions enforced</span>
+                  <span className="text-[11px] text-[var(--text-secondary)]">Even dimensions enforced</span>
                 </div>
               )}
 
               {previewDims.upscaled && (
-                <div className="flex items-center gap-2 rounded-2xl border border-[#F26B35]/35 bg-[#FFF1EB] px-3.5 py-2.5 text-xs text-[#C24515]">
+                <div className="flex items-center gap-2 rounded-2xl border border-[#F26B35]/35 bg-[var(--accent-soft)] px-3.5 py-2.5 text-xs text-[var(--accent-text)]">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>
                     Target ({previewDims.width}×{previewDims.height}) is larger than source (
@@ -655,8 +655,8 @@ export function StepOutput({
 
             <div className="border-t border-[var(--border-hairline)] pt-4 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-semibold text-[#141414]">Cut mode</span>
-                <span className="text-[#5C5954]">
+                <span className="font-semibold text-[var(--text-primary)]">Cut mode</span>
+                <span className="text-[var(--text-secondary)]">
                   {mixedSpecOutputs.length > 0
                     ? 'Mismatched streams in joined outputs force Exact'
                     : previewCutDecision.reason}
@@ -666,7 +666,7 @@ export function StepOutput({
               <div
                 role="group"
                 aria-label="Cut mode"
-                className="grid grid-cols-3 gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1"
+                className="grid grid-cols-3 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1"
               >
                 {(['auto', 'fast', 'exact'] as CutModeSetting[]).map((m) => (
                   <button
@@ -675,8 +675,8 @@ export function StepOutput({
                     onClick={() => onApplyCutMode(m)}
                     className={`min-h-[36px] rounded-full px-3 text-xs font-semibold capitalize transition-colors ${
                       batchMode === m
-                        ? 'bg-[#141414] text-white'
-                        : 'text-[#5C5954] hover:text-[#141414]'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {m === 'auto'
@@ -694,27 +694,27 @@ export function StepOutput({
               type="button"
               onClick={() => setOverridesOpen((o) => !o)}
               aria-expanded={overridesOpen}
-              className="flex w-full items-center justify-between px-6 py-4 text-left hover:bg-[#F9F8F6]"
+              className="flex w-full items-center justify-between px-6 py-4 text-left hover:bg-[var(--bg-surface-soft)]"
             >
               <div>
-                <h2 className="font-display text-sm font-bold text-[#141414]">
+                <h2 className="font-display text-sm font-bold text-[var(--text-primary)]">
                   Output files &amp; per-clip overrides ({compiledOutputs.length})
                 </h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   Check deduplicated filenames, resolved Fast/Exact flags, or override framing per output.
                 </p>
               </div>
               {overridesOpen ? (
-                <ChevronUp className="h-4 w-4 text-[#5C5954]" aria-hidden="true" />
+                <ChevronUp className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-[#5C5954]" aria-hidden="true" />
+                <ChevronDown className="h-4 w-4 text-[var(--text-secondary)]" aria-hidden="true" />
               )}
             </button>
 
             {overridesOpen && (
               <div className="border-t border-[var(--border-hairline)] p-5 space-y-2.5 max-h-[460px] overflow-y-auto">
                 {compiledOutputs.length === 0 ? (
-                  <p className="text-xs text-[#5C5954]">No outputs staged yet.</p>
+                  <p className="text-xs text-[var(--text-secondary)]">No outputs staged yet.</p>
                 ) : (
                   compiledOutputs.map((item) => {
                     const isSelected = item.kind === 'cut' && selectedSet.has(item.id);
@@ -725,8 +725,8 @@ export function StepOutput({
                         key={item.id}
                         className={`rounded-2xl border p-3.5 space-y-2.5 ${
                           !item.valid
-                            ? 'border-[#B42318]/40 bg-[#FCECEC]/40'
-                            : 'border-[var(--border-hairline)] bg-[#F6F4F0]'
+                            ? 'border-[var(--status-err-text)]/40 bg-[var(--status-err-bg)]'
+                            : 'border-[var(--border-hairline)] bg-[var(--bg-input)]'
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -736,31 +736,31 @@ export function StepOutput({
                                 type="checkbox"
                                 checked={isSelected}
                                 onChange={() => onToggleCutSelection(item.id)}
-                                className="h-3.5 w-3.5 accent-[#141414]"
+                                className="h-3.5 w-3.5 accent-[#F26B35]"
                               />
                             )}
-                            <span className="truncate text-xs font-bold text-[#141414]">
+                            <span className="truncate text-xs font-bold text-[var(--text-primary)]">
                               {item.resolvedOutputName}.mp4
                             </span>
                             {item.kind !== 'cut' && (
-                              <span className="rounded-full bg-[#141414] px-2 py-0.5 text-[10px] font-semibold text-white">
+                              <span className="rounded-full bg-[var(--btn-primary-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--btn-primary-text)]">
                                 {item.kind === 'merged-reel'
                                   ? `Merged (${item.partsCount})`
                                   : `Joined (${item.partsCount})`}
                               </span>
                             )}
                             {item.autoRenamedFrom && (
-                              <span className="rounded-full bg-[#FFF1EB] px-2 py-0.5 text-[10px] font-semibold text-[#C24515]">
+                              <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
                                 Renamed from {item.autoRenamedFrom}
                               </span>
                             )}
                           </label>
 
-                          <div className="font-mono-tabular flex flex-wrap items-center gap-1.5 text-[11px] text-[#5C5954]">
-                            <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#C24515]">
+                          <div className="font-mono-tabular flex flex-wrap items-center gap-1.5 text-[11px] text-[var(--text-secondary)]">
+                            <span className="rounded-full bg-[var(--bg-card)] px-2.5 py-0.5 font-semibold text-[var(--accent-text)]">
                               {formatFitLabel(item.fitMode, item.fitResolved)}
                             </span>
-                            <span className="rounded-full bg-white px-2.5 py-0.5 font-semibold text-[#141414]">
+                            <span className="rounded-full bg-[var(--bg-card)] px-2.5 py-0.5 font-semibold text-[var(--text-primary)]">
                               {item.forcedExactReason
                                 ? 'Exact (mixed spec)'
                                 : formatCutModeLabel(item.mode, item.modeResolved)}
@@ -774,7 +774,7 @@ export function StepOutput({
                           </div>
                         </div>
 
-                        <div className="text-[11px] text-[#5C5954] truncate">
+                        <div className="text-[11px] text-[var(--text-secondary)] truncate">
                           {item.sourceSummary}
                         </div>
 
@@ -787,7 +787,7 @@ export function StepOutput({
                               })
                             }
                             aria-label={`Override ratio for ${item.resolvedOutputName}`}
-                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-primary)]"
                           >
                             {RATIOS.map((r) => (
                               <option key={r.id} value={r.id}>
@@ -804,7 +804,7 @@ export function StepOutput({
                               })
                             }
                             aria-label={`Override fit for ${item.resolvedOutputName}`}
-                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-primary)]"
                           >
                             <option value="auto">Auto ({item.fitResolved})</option>
                             <option value="none">None (fill frame, crops edges)</option>
@@ -822,7 +822,7 @@ export function StepOutput({
                                 })
                               }
                               aria-label={`Override crop align for ${item.resolvedOutputName}`}
-                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                              className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-primary)]"
                             >
                               {CROP_GRID.map((g) => (
                                 <option key={g.id} value={g.id}>
@@ -840,7 +840,7 @@ export function StepOutput({
                               })
                             }
                             aria-label={`Override resolution for ${item.resolvedOutputName}`}
-                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium"
+                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-primary)]"
                           >
                             <option value="highest">Highest</option>
                             <option value="1080p">1080p</option>
@@ -858,7 +858,7 @@ export function StepOutput({
                               })
                             }
                             aria-label={`Override cut mode for ${item.resolvedOutputName}`}
-                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-white px-2.5 text-xs font-medium disabled:opacity-60"
+                            className="min-h-[30px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-xs font-medium text-[var(--text-primary)] disabled:opacity-60"
                           >
                             <option value="auto">
                               Auto ({item.modeResolved === 'fast' ? 'Fast' : 'Exact'})
@@ -869,7 +869,7 @@ export function StepOutput({
                         </div>
 
                         {item.errors.length > 0 && (
-                          <div className="text-xs font-medium text-[#B42318]">
+                          <div className="text-xs font-medium text-[var(--status-err-text)]">
                             {item.errors[0]}
                           </div>
                         )}
@@ -908,7 +908,7 @@ export function StepOutput({
       </div>
 
       {/* Sticky Bottom Summary & Add to Queue Action Bar */}
-      <div className="sticky bottom-4 z-20 flex flex-col gap-4 rounded-3xl bg-[#141414] p-5 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between">
+      <div className="sticky bottom-4 z-20 flex flex-col gap-4 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-hero)] p-5 text-white shadow-xl sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center min-w-0">
           <button
             type="button"

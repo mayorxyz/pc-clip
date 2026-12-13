@@ -286,17 +286,17 @@ export function VideoModal({
             <div className="flex items-center gap-2">
               <h2
                 id="clip-player-title"
-                className="font-display truncate text-base font-bold text-[#141414] sm:text-lg"
+                className="font-display truncate text-base font-bold text-[var(--text-primary)] sm:text-lg"
               >
                 {title}
               </h2>
               {snapshotNotice && (
-                <span className="rounded-full bg-[#FFF1EB] px-2.5 py-0.5 text-[11px] font-semibold text-[#C24515]">
+                <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-text)]">
                   {snapshotNotice}
                 </span>
               )}
             </div>
-            <p className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[#5C5954]">
+            <p className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
               <span className="truncate">{fileName}</span>
               <span aria-hidden="true">·</span>
               <span>{formatDurationHuman(effectiveDuration)}</span>
@@ -313,7 +313,7 @@ export function VideoModal({
               onClick={handleSnapshot}
               disabled={isMockBlob}
               title={isMockBlob ? 'Available on rendered video files' : 'Capture frame PNG'}
-              className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] transition-colors hover:bg-[#EFECE6] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <Camera className="h-3.5 w-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Snapshot</span>
@@ -322,7 +322,7 @@ export function VideoModal({
             <button
               type="button"
               onClick={onDownload}
-              className="inline-flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-full bg-[#141414] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#2A2A2A] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+              className="inline-flex min-h-[38px] items-center gap-2 whitespace-nowrap rounded-full bg-[var(--btn-primary-bg)] px-4 text-xs font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Export file</span>
@@ -332,7 +332,7 @@ export function VideoModal({
               type="button"
               onClick={onClose}
               aria-label="Close player"
-              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] text-[#5C5954] transition-colors hover:text-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#141414]"
+              className="inline-flex min-h-[38px] min-w-[38px] items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)] transition-colors hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-strong)]"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>

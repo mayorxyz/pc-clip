@@ -150,28 +150,31 @@ export function NeedsAttentionPanel({
     <div
       role="region"
       aria-label="Needs attention: unresolved source matches"
-      className="rounded-3xl border border-[#F26B35]/40 bg-[#FFF1EB] p-5 space-y-4"
+      className="rounded-3xl border border-[#F26B35]/40 bg-[var(--accent-soft)] p-5 space-y-4"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#C24515]" aria-hidden="true" />
+          <AlertTriangle
+            className="mt-0.5 h-5 w-5 shrink-0 text-[var(--accent-text)]"
+            aria-hidden="true"
+          />
           <div>
-            <h3 className="font-display text-sm font-bold text-[#141414]">
+            <h3 className="font-display text-sm font-bold text-[var(--text-primary)]">
               Needs attention ({totalUnresolved}{' '}
               {totalUnresolved === 1 ? 'reference' : 'references'} paused before queue)
             </h3>
-            <p className="mt-0.5 text-xs text-[#5C5954]">
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               Cuts and joined parts never run against guessed files. Pick the exact file path below.
             </p>
           </div>
         </div>
 
-        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[#141414] shrink-0">
+        <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-[var(--text-primary)] shrink-0">
           <input
             type="checkbox"
             checked={applyAllSameHint}
             onChange={(e) => setApplyAllSameHint(e.target.checked)}
-            className="h-4 w-4 accent-[#141414]"
+            className="h-4 w-4 accent-[#F26B35]"
           />
           <span>Apply to all matching filenames</span>
         </label>
@@ -180,7 +183,7 @@ export function NeedsAttentionPanel({
       {sources.length > 15 && (
         <div className="relative max-w-sm">
           <Search
-            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#78746E]"
+            className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]"
             aria-hidden="true"
           />
           <input
@@ -188,7 +191,7 @@ export function NeedsAttentionPanel({
             value={quickFilter}
             onChange={(e) => setQuickFilter(e.target.value)}
             placeholder="Search sources for manual pick…"
-            className="min-h-[34px] w-full rounded-full border border-[var(--border-hairline)] bg-white pl-8 pr-3 text-xs text-[#141414]"
+            className="min-h-[34px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] pl-8 pr-3 text-xs text-[var(--text-primary)]"
           />
         </div>
       )}
@@ -206,18 +209,18 @@ export function NeedsAttentionPanel({
           return (
             <div
               key={issue.key}
-              className="rounded-2xl border border-[var(--border-hairline)] bg-white p-4 space-y-2.5"
+              className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 space-y-2.5"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <span className="font-mono-tabular text-xs font-bold text-[#141414]">
+                  <span className="font-mono-tabular text-xs font-bold text-[var(--text-primary)]">
                     &ldquo;{issue.inputHint}&rdquo;
                   </span>
-                  <span className="mx-2 text-xs text-[#78746E]">·</span>
-                  <span className="text-xs font-semibold text-[#C24515]">
+                  <span className="mx-2 text-xs text-[var(--text-muted)]">·</span>
+                  <span className="text-xs font-semibold text-[var(--accent-text)]">
                     {descParts.join(', ')}
                   </span>
-                  <p className="mt-0.5 text-xs text-[#5C5954]">{issue.reason}</p>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{issue.reason}</p>
                 </div>
               </div>
 
@@ -230,12 +233,12 @@ export function NeedsAttentionPanel({
                       type="button"
                       disabled={cand.status === 'unreadable'}
                       onClick={() => resolveIssue(issue, cand.id)}
-                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[#141414]/25 bg-[#F6F4F0] px-3 py-1 text-xs font-semibold text-[#141414] hover:border-[#141414] hover:bg-[#EFECE6] disabled:opacity-40"
+                      className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--border-strong)] hover:bg-[var(--bg-subtle)] disabled:opacity-40"
                     >
-                      <Check className="h-3 w-3 text-[#C24515]" aria-hidden="true" />
+                      <Check className="h-3 w-3 text-[var(--accent-text)]" aria-hidden="true" />
                       <span>{cand.relativePath}</span>
                       {cand.width ? (
-                        <span className="font-mono-tabular text-[11px] text-[#78746E]">
+                        <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
                           {cand.width}×{cand.height}
                         </span>
                       ) : null}
@@ -247,7 +250,9 @@ export function NeedsAttentionPanel({
               {/* Direct pick from loaded sources */}
               {sources.length > 0 && (
                 <div className="flex items-center gap-2 pt-1">
-                  <label className="text-xs text-[#5C5954] shrink-0">Or pick file:</label>
+                  <label className="text-xs text-[var(--text-secondary)] shrink-0">
+                    Or pick file:
+                  </label>
                   <Select
                     defaultValue=""
                     onChange={(e) => {
@@ -256,7 +261,7 @@ export function NeedsAttentionPanel({
                       }
                     }}
                     aria-label={`Assign source for ${issue.inputHint}`}
-                    className="min-h-[34px] flex-1 max-w-md rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-medium text-[#141414]"
+                    className="min-h-[34px] flex-1 max-w-md rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-medium text-[var(--text-primary)]"
                   >
                     <option value="" disabled>
                       Choose from {sources.length.toLocaleString()} indexed files…

@@ -66,7 +66,7 @@ const SECTION_KEYWORDS: Record<SettingsSectionId, string> = {
   audio: 'audio keep mute bitrate',
   queue: 'queue jobs concurrency auto clear finished retry failed batch',
   library: 'library default view grid list compact large sort thumbnail size regenerate thumbnails rescan folder',
-  interface: 'interface confirm delete sounds notification reduced motion',
+  interface: 'interface theme dark mode light appearance confirm delete sounds notification reduced motion',
   shortcuts: 'shortcuts keyboard keys play pause nudge start end cut',
   storage: 'storage engine desktop mock cache warning threshold export import json reset defaults',
 };
@@ -171,11 +171,11 @@ export function SettingsPage({
       {/* Header + Search + Autosave Indicator */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-[#78746E]">Configuration</p>
+          <p className="text-xs font-medium text-[var(--text-muted)]">Configuration</p>
           <div className="flex items-center gap-3">
-            <h1 className="font-display mt-0.5 text-2xl font-bold text-[#141414]">Settings</h1>
+            <h1 className="font-display mt-0.5 text-2xl font-bold text-[var(--text-primary)]">Settings</h1>
             {savedFlash && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-[#E8F5EE] px-2.5 py-0.5 text-xs font-semibold text-[#136F3E]">
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-ok-bg)] px-2.5 py-0.5 text-xs font-semibold text-[var(--status-ok-text)]">
                 <Check className="h-3 w-3" aria-hidden="true" />
                 <span>Saved</span>
               </span>
@@ -185,7 +185,7 @@ export function SettingsPage({
 
         <div className="relative w-full sm:w-72">
           <Search
-            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#78746E]"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--text-muted)]"
             aria-hidden="true"
           />
           <input
@@ -194,18 +194,18 @@ export function SettingsPage({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search settings…"
             aria-label="Search settings"
-            className="min-h-[42px] w-full rounded-full border border-[var(--border-hairline)] bg-white pl-10 pr-4 text-sm text-[#141414] placeholder-[#78746E] focus:border-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
+            className="min-h-[42px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
           />
         </div>
       </div>
 
       {actionStatus && (
-        <div className="flex items-center justify-between rounded-2xl border border-[var(--border-hairline)] bg-white px-4 py-3 text-xs font-medium text-[#141414]">
+        <div className="flex items-center justify-between rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] px-4 py-3 text-xs font-medium text-[var(--text-primary)]">
           <span>{actionStatus}</span>
           <button
             type="button"
             onClick={() => setActionStatus(null)}
-            className="text-[#5C5954] hover:text-[#141414]"
+            className="text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
           >
             Dismiss
           </button>
@@ -217,8 +217,8 @@ export function SettingsPage({
         <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <h2 className="font-display text-base font-bold text-[#141414]">Output</h2>
-              <p className="mt-0.5 text-xs text-[#5C5954]">
+              <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Output</h2>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                 Destination folder, filename template tokens, and existing-file policy.
               </p>
             </div>
@@ -226,7 +226,7 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={onPickOutputFolder}
-                className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[#141414] px-4 py-2 text-xs font-semibold text-white hover:bg-[#2A2A2A]"
+                className="inline-flex min-h-[40px] items-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
               >
                 <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>{outputDirHandle ? 'Change folder' : 'Choose folder'}</span>
@@ -245,7 +245,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   onClick={onClearOutputFolder}
-                  className="inline-flex min-h-[40px] items-center rounded-full border border-[var(--border-hairline)] px-3.5 py-2 text-xs font-medium text-[#5C5954] hover:text-[#141414]"
+                  className="inline-flex min-h-[40px] items-center rounded-full border border-[var(--border-hairline)] px-3.5 py-2 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                 >
                   Clear
                 </button>
@@ -253,11 +253,11 @@ export function SettingsPage({
             </div>
           </div>
 
-          <div className="rounded-2xl bg-[#F6F4F0] px-4 py-3.5">
+          <div className="rounded-2xl bg-[var(--bg-input)] px-4 py-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-xs text-[#78746E]">Output destination</div>
-                <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[#141414]">
+                <div className="text-xs text-[var(--text-muted)]">Output destination</div>
+                <div className="font-mono-tabular mt-0.5 text-sm font-semibold text-[var(--text-primary)]">
                   {outputDirHandle
                     ? outputDirHandle.name
                     : 'Simulated desktop output directory (or optional disk folder)'}
@@ -266,10 +266,10 @@ export function SettingsPage({
               <span
                 className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                   outputDirPermission === 'granted'
-                    ? 'bg-[#E8F5EE] text-[#136F3E]'
+                    ? 'bg-[var(--status-ok-bg)] text-[var(--status-ok-text)]'
                     : outputDirPermission === 'prompt'
-                      ? 'bg-[#FFF1EB] text-[#C24515]'
-                      : 'bg-[#E5E1DA] text-[#5C5954]'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'bg-[var(--bg-badge)] text-[var(--text-secondary)]'
                 }`}
               >
                 {outputDirPermission === 'granted'
@@ -284,20 +284,20 @@ export function SettingsPage({
               </span>
             </div>
             {outputDirMessage && (
-              <p className="mt-2 text-xs text-[#C24515]">{outputDirMessage}</p>
+              <p className="mt-2 text-xs text-[var(--accent-text)]">{outputDirMessage}</p>
             )}
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-[#141414]">
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">
                 Filename pattern
               </label>
               <input
                 type="text"
                 value={settings.filenamePattern}
                 onChange={(e) => updateAndFlash({ ...settings, filenamePattern: e.target.value })}
-                className="font-mono-tabular mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 text-xs text-[#141414] focus:border-[#141414] focus:bg-white focus-visible:outline-none"
+                className="font-mono-tabular mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs text-[var(--text-primary)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none"
               />
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
                 {PATTERN_TOKENS.map((t) => (
@@ -305,25 +305,25 @@ export function SettingsPage({
                     key={t}
                     type="button"
                     onClick={() => appendToken(t)}
-                    className="font-mono-tabular rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-2.5 py-0.5 text-[11px] font-medium text-[#141414] hover:border-[#141414]"
+                    className="font-mono-tabular rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)]"
                   >
                     {t}
                   </button>
                 ))}
               </div>
-              <div className="mt-2 text-xs text-[#5C5954]">
+              <div className="mt-2 text-xs text-[var(--text-secondary)]">
                 Preview:{' '}
-                <span className="font-mono-tabular font-semibold text-[#141414]">
+                <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
                   {sampleFilename}
                 </span>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#141414]">
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">
                 When output file already exists
               </label>
-              <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1">
+              <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
                 {(['skip', 'ask', 'rename', 'overwrite'] as NameClashBehavior[]).map((b) => (
                   <button
                     key={b}
@@ -331,26 +331,26 @@ export function SettingsPage({
                     onClick={() => updateAndFlash({ ...settings, nameClashBehavior: b })}
                     className={`min-h-[34px] rounded-full text-xs font-semibold capitalize transition-colors ${
                       settings.nameClashBehavior === b
-                        ? 'bg-[#141414] text-white'
-                        : 'text-[#5C5954] hover:text-[#141414]'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {b}
                   </button>
                 ))}
               </div>
-              <p className="mt-1.5 text-[11px] text-[#78746E]">
+              <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
                 Skip ignores existing outputs without re-cutting; Ask prompts once or for the
                 remaining batch.
               </p>
-              <label className="mt-2.5 flex cursor-pointer items-center gap-2.5 text-xs text-[#141414]">
+              <label className="mt-2.5 flex cursor-pointer items-center gap-2.5 text-xs text-[var(--text-primary)]">
                 <input
                   type="checkbox"
                   checked={settings.autoSaveOutput}
                   onChange={(e) =>
                     updateAndFlash({ ...settings, autoSaveOutput: e.target.checked })
                   }
-                  className="h-4 w-4 rounded accent-[#141414]"
+                  className="h-4 w-4 rounded accent-[var(--accent)]"
                 />
                 <span>Write clips directly to output folder when each job completes</span>
               </label>
@@ -363,15 +363,15 @@ export function SettingsPage({
       {matchesSearch('sources') && (
         <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
           <div>
-            <h2 className="font-display text-base font-bold text-[#141414]">Saved Videos Folder</h2>
-            <p className="mt-0.5 text-xs text-[#5C5954]">
+            <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Saved Videos Folder</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               Default desktop source directory scanned automatically once on startup.
             </p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
             <div>
-              <label className="block text-xs font-semibold text-[#141414]">
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">
                 Videos folder path
               </label>
               <input
@@ -379,31 +379,31 @@ export function SettingsPage({
                 value={settings.savedVideosFolder}
                 onChange={(e) => updateAndFlash({ ...settings, savedVideosFolder: e.target.value })}
                 placeholder="~/Videos/Captures"
-                className="font-mono-tabular mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 text-xs text-[#141414] focus:border-[#141414] focus:bg-white focus-visible:outline-none"
+                className="font-mono-tabular mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none"
               />
             </div>
 
             <div className="flex flex-col justify-end gap-2">
-              <label className="flex cursor-pointer items-center gap-2.5 text-xs text-[#141414]">
+              <label className="flex cursor-pointer items-center gap-2.5 text-xs text-[var(--text-primary)]">
                 <input
                   type="checkbox"
                   checked={settings.scanVideosOnStartup}
                   onChange={(e) =>
                     updateAndFlash({ ...settings, scanVideosOnStartup: e.target.checked })
                   }
-                  className="h-4 w-4 rounded accent-[#141414]"
+                  className="h-4 w-4 rounded accent-[var(--accent)]"
                 />
                 <span>Scan saved Videos folder automatically once at startup</span>
               </label>
 
-              <label className="flex cursor-pointer items-center gap-2.5 text-xs text-[#141414]">
+              <label className="flex cursor-pointer items-center gap-2.5 text-xs text-[var(--text-primary)]">
                 <input
                   type="checkbox"
                   checked={settings.includeSubfoldersDefault}
                   onChange={(e) =>
                     updateAndFlash({ ...settings, includeSubfoldersDefault: e.target.checked })
                   }
-                  className="h-4 w-4 rounded accent-[#141414]"
+                  className="h-4 w-4 rounded accent-[var(--accent)]"
                 />
                 <span>Include subfolders by default when scanning folders</span>
               </label>
@@ -416,15 +416,15 @@ export function SettingsPage({
       {matchesSearch('defaults') && (
         <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-5">
           <div>
-            <h2 className="font-display text-base font-bold text-[#141414]">Defaults</h2>
-            <p className="mt-0.5 text-xs text-[#5C5954]">
+            <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Defaults</h2>
+            <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
               Default aspect ratio, Auto/Fast/Exact cut mode, and fit behavior for new cuts.
             </p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
             <div>
-              <label className="block text-xs font-semibold text-[#141414]">
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">
                 Default aspect ratio
               </label>
               <Select
@@ -432,7 +432,7 @@ export function SettingsPage({
                 onChange={(e) =>
                   updateAndFlash({ ...settings, defaultLayout: e.target.value as RatioId })
                 }
-                className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 text-xs font-semibold text-[#141414]"
+                className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs font-semibold text-[var(--text-primary)]"
               >
                 {RATIOS.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -445,8 +445,8 @@ export function SettingsPage({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#141414]">Cut mode</label>
-              <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1">
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">Cut mode</label>
+              <div className="mt-1.5 grid grid-cols-3 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
                 {(['auto', 'fast', 'exact'] as CutModeSetting[]).map((m) => (
                   <button
                     key={m}
@@ -454,8 +454,8 @@ export function SettingsPage({
                     onClick={() => updateAndFlash({ ...settings, defaultMode: m })}
                     className={`min-h-[34px] rounded-full text-xs font-semibold capitalize ${
                       settings.defaultMode === m
-                        ? 'bg-[#141414] text-white'
-                        : 'text-[#5C5954] hover:text-[#141414]'
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {m}
@@ -465,7 +465,7 @@ export function SettingsPage({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#141414]">Fit mode</label>
+              <label className="block text-xs font-semibold text-[var(--text-primary)]">Fit mode</label>
               <Select
                 value={settings.defaultFitMode}
                 onChange={(e) =>
@@ -474,7 +474,7 @@ export function SettingsPage({
                     defaultFitMode: e.target.value as FitModeSetting,
                   })
                 }
-                className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 text-xs font-semibold text-[#141414]"
+                className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs font-semibold text-[var(--text-primary)]"
               >
                 <option value="auto">Auto (smart blur-pad / scale)</option>
                 <option value="none">None (fill frame, crops edges)</option>
@@ -487,10 +487,10 @@ export function SettingsPage({
 
           <div className="border-t border-[var(--border-hairline)] pt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <label htmlFor="bulk-threshold-input" className="block text-xs font-semibold text-[#141414]">
+              <label htmlFor="bulk-threshold-input" className="block text-xs font-semibold text-[var(--text-primary)]">
                 Bulk selection threshold
               </label>
-              <p className="mt-0.5 text-[11px] text-[#5C5954]">
+              <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
                 Single: {SELECTION_MODE_THRESHOLDS.single} video · Multiple:{' '}
                 {SELECTION_MODE_THRESHOLDS.multipleMin}–{Math.max(3, settings.bulkThreshold) - 1} videos · Bulk:{' '}
                 {Math.max(3, settings.bulkThreshold)}+ videos
@@ -512,9 +512,9 @@ export function SettingsPage({
                     ),
                   })
                 }
-                className="font-mono-tabular min-h-[38px] w-24 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-bold text-[#141414]"
+                className="font-mono-tabular min-h-[38px] w-24 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-bold text-[var(--text-primary)]"
               />
-              <span className="text-xs text-[#5C5954]">videos</span>
+              <span className="text-xs text-[var(--text-secondary)]">videos</span>
             </div>
           </div>
         </div>
@@ -526,17 +526,17 @@ export function SettingsPage({
           {matchesSearch('video') && (
             <div className="lg:col-span-7 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">Video</h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Video</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   Used when re-encoding (Exact mode or aspect ratio framing).
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#141414]">
+                <label className="block text-xs font-semibold text-[var(--text-primary)]">
                   Quality preset
                 </label>
-                <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1">
+                <div className="mt-1.5 grid grid-cols-4 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
                   {(['draft', 'balanced', 'high', 'custom'] as QualityPreset[]).map((p) => (
                     <button
                       key={p}
@@ -544,8 +544,8 @@ export function SettingsPage({
                       onClick={() => handleQualityPreset(p)}
                       className={`min-h-[34px] rounded-full text-xs font-semibold capitalize ${
                         settings.qualityPreset === p
-                          ? 'bg-[#141414] text-white'
-                          : 'text-[#5C5954] hover:text-[#141414]'
+                          ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {p}
@@ -556,10 +556,10 @@ export function SettingsPage({
 
               <div>
                 <div className="flex items-center justify-between text-xs">
-                  <label htmlFor="crf-slider" className="font-semibold text-[#141414]">
+                  <label htmlFor="crf-slider" className="font-semibold text-[var(--text-primary)]">
                     CRF (lower = higher quality)
                   </label>
-                  <span className="font-mono-tabular font-bold text-[#C24515]">
+                  <span className="font-mono-tabular font-bold text-[var(--accent-text)]">
                     {settings.crf}
                   </span>
                 </div>
@@ -576,13 +576,13 @@ export function SettingsPage({
                       crf: parseInt(e.target.value, 10),
                     })
                   }
-                  className="mt-2 w-full accent-[#F26B35]"
+                  className="mt-2 w-full accent-[var(--accent)]"
                 />
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
                     Encoder preset
                   </label>
                   <Select
@@ -594,7 +594,7 @@ export function SettingsPage({
                         encoderPreset: e.target.value as EncoderPreset,
                       })
                     }
-                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold text-[#141414]"
+                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                   >
                     <option value="ultrafast">ultrafast</option>
                     <option value="superfast">superfast</option>
@@ -605,7 +605,7 @@ export function SettingsPage({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">Frame rate</label>
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">Frame rate</label>
                   <Select
                     value={String(settings.fps)}
                     onChange={(e) => {
@@ -615,7 +615,7 @@ export function SettingsPage({
                         fps: val === 'keep' ? 'keep' : (parseInt(val, 10) as 24 | 30 | 60),
                       });
                     }}
-                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold text-[#141414]"
+                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                   >
                     <option value="keep">Keep source</option>
                     <option value="24">24 fps</option>
@@ -625,8 +625,8 @@ export function SettingsPage({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">Container</label>
-                  <div className="mt-1.5 flex min-h-[38px] items-center rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#5C5954]">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">Container</label>
+                  <div className="mt-1.5 flex min-h-[38px] items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-secondary)]">
                     MP4 (H.264)
                   </div>
                 </div>
@@ -637,15 +637,15 @@ export function SettingsPage({
           {matchesSearch('audio') && (
             <div className="lg:col-span-5 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">Audio</h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Audio</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   Keep or mute audio tracks and pick AAC encoding bitrate.
                 </p>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#141414]">Audio track</label>
-                <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] p-1">
+                <label className="block text-xs font-semibold text-[var(--text-primary)]">Audio track</label>
+                <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
                   {(['keep', 'mute'] as const).map((m) => (
                     <button
                       key={m}
@@ -653,8 +653,8 @@ export function SettingsPage({
                       onClick={() => updateAndFlash({ ...settings, audioMode: m })}
                       className={`min-h-[34px] rounded-full text-xs font-semibold capitalize ${
                         settings.audioMode === m
-                          ? 'bg-[#141414] text-white'
-                          : 'text-[#5C5954] hover:text-[#141414]'
+                          ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {m}
@@ -664,7 +664,7 @@ export function SettingsPage({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#141414]">
+                <label className="block text-xs font-semibold text-[var(--text-primary)]">
                   Audio bitrate (AAC)
                 </label>
                 <Select
@@ -676,7 +676,7 @@ export function SettingsPage({
                       audioBitrate: e.target.value as '96k' | '128k' | '192k' | '320k',
                     })
                   }
-                  className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-4 text-xs font-semibold text-[#141414] disabled:opacity-40"
+                  className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 text-xs font-semibold text-[var(--text-primary)] disabled:opacity-40"
                 >
                   <option value="96k">96 kbps</option>
                   <option value="128k">128 kbps (Standard)</option>
@@ -695,15 +695,15 @@ export function SettingsPage({
           {matchesSearch('queue') && (
             <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">Queue</h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Queue</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   Job concurrency, retries, and history retention.
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
                     Jobs at once
                   </label>
                   <Select
@@ -714,7 +714,7 @@ export function SettingsPage({
                         queueConcurrency: parseInt(e.target.value, 10),
                       })
                     }
-                    className="font-mono-tabular mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold"
+                    className="font-mono-tabular mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                   >
                     <option value={1}>1 (Safe)</option>
                     <option value={2}>2</option>
@@ -723,7 +723,7 @@ export function SettingsPage({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
                     Auto-clear (days)
                   </label>
                   <input
@@ -737,12 +737,12 @@ export function SettingsPage({
                         autoClearDays: Math.max(0, parseInt(e.target.value || '0', 10)),
                       })
                     }
-                    className="font-mono-tabular mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold"
+                    className="font-mono-tabular mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
                     Auto-retry failed
                   </label>
                   <Select
@@ -753,7 +753,7 @@ export function SettingsPage({
                         autoRetryFailed: parseInt(e.target.value, 10),
                       })
                     }
-                    className="font-mono-tabular mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold"
+                    className="font-mono-tabular mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                   >
                     <option value={0}>0 (Off)</option>
                     <option value={1}>1 retry</option>
@@ -768,15 +768,15 @@ export function SettingsPage({
           {matchesSearch('library') && (
             <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">Library</h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Library</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   Default view, sort order, thumbnails, and folder sync.
                 </p>
               </div>
 
               <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
                     Default view
                   </label>
                   <Select
@@ -787,7 +787,7 @@ export function SettingsPage({
                         libraryDefaultView: e.target.value as LibraryViewMode,
                       })
                     }
-                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold"
+                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                   >
                     <option value="grid">Grid</option>
                     <option value="list">List</option>
@@ -797,7 +797,7 @@ export function SettingsPage({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
                     Default sort
                   </label>
                   <Select
@@ -808,7 +808,7 @@ export function SettingsPage({
                         libraryDefaultSort: e.target.value as LibrarySortOption,
                       })
                     }
-                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold"
+                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                   >
                     <option value="newest">Newest first</option>
                     <option value="oldest">Oldest first</option>
@@ -822,7 +822,7 @@ export function SettingsPage({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#141414]">
+                  <label className="block text-xs font-semibold text-[var(--text-primary)]">
                     Thumbnail size
                   </label>
                   <Select
@@ -833,7 +833,7 @@ export function SettingsPage({
                         thumbnailSize: e.target.value as 'sm' | 'md' | 'lg',
                       })
                     }
-                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3 text-xs font-semibold"
+                    className="mt-1.5 min-h-[38px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
                   >
                     <option value="sm">Small</option>
                     <option value="md">Medium</option>
@@ -855,7 +855,7 @@ export function SettingsPage({
                       setBusyAction(false);
                     }
                   }}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6] disabled:opacity-50"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)] disabled:opacity-50"
                 >
                   <Image className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Regenerate thumbnails</span>
@@ -872,7 +872,7 @@ export function SettingsPage({
                       setBusyAction(false);
                     }
                   }}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6] disabled:opacity-40"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)] disabled:opacity-40"
                 >
                   <FolderSync className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Rescan folder</span>
@@ -889,14 +889,29 @@ export function SettingsPage({
           {matchesSearch('interface') && (
             <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">Interface</h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
-                  Confirmations, completion chime, and motion preferences.
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Interface</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                  Theme appearance, confirmations, completion chime, and motion preferences.
                 </p>
               </div>
 
-              <div className="space-y-3 text-sm text-[#141414]">
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#F6F4F0] px-4 py-3">
+              <div className="space-y-3 text-sm text-[var(--text-primary)]">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[var(--bg-input)] px-4 py-3">
+                  <span className="text-xs font-semibold">Dark mode</span>
+                  <input
+                    type="checkbox"
+                    checked={settings.theme === 'dark'}
+                    onChange={(e) =>
+                      updateAndFlash({
+                        ...settings,
+                        theme: e.target.checked ? 'dark' : 'light',
+                      })
+                    }
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                </label>
+
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[var(--bg-input)] px-4 py-3">
                   <span className="text-xs font-semibold">Confirm before deleting clips</span>
                   <input
                     type="checkbox"
@@ -904,11 +919,11 @@ export function SettingsPage({
                     onChange={(e) =>
                       updateAndFlash({ ...settings, confirmBeforeDelete: e.target.checked })
                     }
-                    className="h-4 w-4 accent-[#141414]"
+                    className="h-4 w-4 accent-[var(--accent)]"
                   />
                 </label>
 
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#F6F4F0] px-4 py-3">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[var(--bg-input)] px-4 py-3">
                   <span className="text-xs font-semibold">
                     Sound &amp; notification when job finishes
                   </span>
@@ -926,11 +941,11 @@ export function SettingsPage({
                       }
                       updateAndFlash({ ...settings, notifyOnFinish: next });
                     }}
-                    className="h-4 w-4 accent-[#141414]"
+                    className="h-4 w-4 accent-[var(--accent)]"
                   />
                 </label>
 
-                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[#F6F4F0] px-4 py-3">
+                <label className="flex cursor-pointer items-center justify-between gap-3 rounded-2xl bg-[var(--bg-input)] px-4 py-3">
                   <span className="text-xs font-semibold">Reduced motion</span>
                   <input
                     type="checkbox"
@@ -938,7 +953,7 @@ export function SettingsPage({
                     onChange={(e) =>
                       updateAndFlash({ ...settings, reducedMotion: e.target.checked })
                     }
-                    className="h-4 w-4 accent-[#141414]"
+                    className="h-4 w-4 accent-[var(--accent)]"
                   />
                 </label>
               </div>
@@ -948,8 +963,8 @@ export function SettingsPage({
           {matchesSearch('shortcuts') && (
             <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
               <div>
-                <h2 className="font-display text-base font-bold text-[#141414]">Shortcuts</h2>
-                <p className="mt-0.5 text-xs text-[#5C5954]">
+                <h2 className="font-display text-base font-bold text-[var(--text-primary)]">Shortcuts</h2>
+                <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
                   Read-only reference for Create editor keyboard controls.
                 </p>
               </div>
@@ -966,10 +981,10 @@ export function SettingsPage({
                 ].map(([label, keys]) => (
                   <div
                     key={label}
-                    className="flex items-center justify-between rounded-xl bg-[#F6F4F0] px-3.5 py-2"
+                    className="flex items-center justify-between rounded-xl bg-[var(--bg-input)] px-3.5 py-2"
                   >
-                    <dt className="text-[#5C5954]">{label}</dt>
-                    <dd className="font-mono-tabular font-semibold text-[#141414]">{keys}</dd>
+                    <dt className="text-[var(--text-secondary)]">{label}</dt>
+                    <dd className="font-mono-tabular font-semibold text-[var(--text-primary)]">{keys}</dd>
                   </div>
                 ))}
               </dl>
@@ -983,23 +998,23 @@ export function SettingsPage({
         <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <h2 className="font-display text-base font-bold text-[#141414]">
+              <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
                 Storage &amp; Engine
               </h2>
-              <p className="mt-0.5 text-xs text-[#5C5954]">
-                Active engine: <span className="font-semibold text-[#141414]">{engineName}</span>
+              <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                Active engine: <span className="font-semibold text-[var(--text-primary)]">{engineName}</span>
               </p>
             </div>
-            <AlertTriangle className="h-4 w-4 text-[#C24515] shrink-0" aria-hidden="true" />
+            <AlertTriangle className="h-4 w-4 text-[var(--accent-text)] shrink-0" aria-hidden="true" />
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <div className="flex items-center justify-between text-xs">
-                <label htmlFor="warn-size" className="font-semibold text-[#141414]">
+                <label htmlFor="warn-size" className="font-semibold text-[var(--text-primary)]">
                   Large file confirmation threshold
                 </label>
-                <span className="font-mono-tabular font-bold text-[#141414]">
+                <span className="font-mono-tabular font-bold text-[var(--text-primary)]">
                   {settings.fileSizeWarningMB} MB
                 </span>
               </div>
@@ -1016,7 +1031,7 @@ export function SettingsPage({
                     fileSizeWarningMB: parseInt(e.target.value, 10),
                   })
                 }
-                className="mt-2 w-full accent-[#F26B35]"
+                className="mt-2 w-full accent-[var(--accent)]"
               />
             </div>
 
@@ -1024,7 +1039,7 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={handleExportSettings}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)]"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Export JSON</span>
@@ -1032,7 +1047,7 @@ export function SettingsPage({
               <button
                 type="button"
                 onClick={() => fileImportRef.current?.click()}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[#F6F4F0] px-3.5 text-xs font-semibold text-[#141414] hover:bg-[#EFECE6]"
+                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)]"
               >
                 <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Import JSON</span>
@@ -1065,7 +1080,7 @@ export function SettingsPage({
                   <button
                     type="button"
                     onClick={() => setConfirmClearCache(false)}
-                    className="min-h-[38px] rounded-full border border-[var(--border-hairline)] px-4 text-xs font-medium text-[#5C5954]"
+                    className="min-h-[38px] rounded-full border border-[var(--border-hairline)] px-4 text-xs font-medium text-[var(--text-secondary)]"
                   >
                     Cancel
                   </button>
@@ -1074,7 +1089,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   onClick={() => setConfirmClearCache(true)}
-                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[#B42318]/30 bg-[#FCECEC] px-4 text-xs font-semibold text-[#B42318]"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-4 text-xs font-semibold text-[var(--status-err-text)]"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Clear app cache</span>
@@ -1088,7 +1103,7 @@ export function SettingsPage({
                 updateAndFlash({ ...DEFAULT_SETTINGS });
                 setActionStatus('Settings reset to defaults.');
               }}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] px-4 text-xs font-semibold text-[#5C5954] hover:text-[#141414]"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] px-4 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reset to defaults</span>
