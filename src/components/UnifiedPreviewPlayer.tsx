@@ -286,7 +286,8 @@ export function UnifiedPreviewPlayer({
             disabled={!source || duration <= 0}
             onChange={(e) => onSeek(parseFloat(e.target.value))}
             aria-label="Video timeline position"
-            className="relative z-10 h-6 w-full cursor-pointer accent-[#F26B35] disabled:cursor-not-allowed disabled:opacity-40"
+            style={{ '--range-progress': `${duration > 0 ? (Math.min(currentTime, duration) / duration) * 100 : 0}%` } as any}
+            className="themed-range relative z-10 h-6 w-full disabled:cursor-not-allowed disabled:opacity-40"
           />
         </div>
       </div>

@@ -431,7 +431,8 @@ export function StepSource({
                   disabled={quickDuration <= 0}
                   onChange={(e) => seekQuick(parseFloat(e.target.value))}
                   aria-label="Quick cut timeline scrubber"
-                  className="h-5 min-w-0 flex-1 cursor-pointer accent-[#F26B35] disabled:cursor-not-allowed disabled:opacity-40"
+                  style={{ '--range-progress': `${quickDuration > 0 ? (Math.min(quickCurrentTime, quickDuration) / quickDuration) * 100 : 0}%` } as any}
+                  className="themed-range h-5 min-w-0 flex-1 disabled:cursor-not-allowed disabled:opacity-40"
                 />
 
                 <span className="font-mono-tabular shrink-0 text-xs font-semibold text-[var(--text-secondary)]">

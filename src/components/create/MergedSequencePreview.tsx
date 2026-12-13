@@ -251,7 +251,8 @@ export function MergedSequencePreview({
           value={Math.min(globalTime, totalDuration || 1)}
           onChange={(e) => setGlobalTime(parseFloat(e.target.value))}
           aria-label="Merged sequence timeline"
-          className="h-5 w-full cursor-pointer accent-[#F26B35]"
+          style={{ '--range-progress': `${totalDuration > 0 ? (Math.min(globalTime, totalDuration) / totalDuration) * 100 : 0}%` } as any}
+          className="themed-range h-5 w-full"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">

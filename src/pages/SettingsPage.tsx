@@ -614,7 +614,8 @@ export function SettingsPage({
                       crf: parseInt(e.target.value, 10),
                     })
                   }
-                  className="mt-2 w-full accent-[var(--accent)]"
+                  style={{ '--range-progress': `${((settings.crf - 14) / (35 - 14)) * 100}%` } as any}
+                  className="themed-range mt-2 w-full"
                 />
               </div>
 
@@ -1158,7 +1159,8 @@ export function SettingsPage({
                     fileSizeWarningMB: parseInt(e.target.value, 10),
                   })
                 }
-                className="mt-2 w-full accent-[var(--accent)]"
+                style={{ '--range-progress': `${((settings.fileSizeWarningMB - 100) / (10000 - 100)) * 100}%` } as any}
+                className="themed-range mt-2 w-full"
               />
             </div>
 

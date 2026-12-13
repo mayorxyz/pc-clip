@@ -364,14 +364,14 @@ export function VideoModal({
               </span>
 
               <div className="group relative flex h-5 flex-1 items-center">
-                <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/15 transition-[height] duration-200 ease-out group-hover:h-2">
+                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)] transition-[height] duration-200 ease-out group-hover:h-2">
                   <div
                     className="h-full rounded-full bg-[#F26B35] transition-[width] duration-75 ease-linear"
                     style={{ width: `${progressPct}%` }}
                   />
                 </div>
                 <div
-                  className="pointer-events-none absolute h-3.5 w-3.5 -translate-x-1/2 scale-90 rounded-full bg-white shadow transition-transform duration-150 ease-out group-hover:scale-100"
+                  className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 rounded-full border-2 border-[var(--bg-card)] bg-[#F26B35] shadow-[0_2px_8px_rgba(20,20,20,0.28)] transition-transform duration-150 ease-out group-hover:scale-110 group-active:scale-95"
                   style={{ left: `${progressPct}%` }}
                 />
                 <input
@@ -507,7 +507,8 @@ export function VideoModal({
                     value={isMuted ? 0 : volume}
                     onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
                     aria-label="Volume"
-                    className="h-1 w-16 cursor-pointer accent-[#F26B35]"
+                    style={{ '--range-progress': `${isMuted ? 0 : volume * 100}%` } as any}
+                    className="themed-range h-5 w-16"
                   />
                 </div>
 
