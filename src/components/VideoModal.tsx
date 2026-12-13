@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { formatBytes, formatDurationHuman, formatTimecode } from '../utils/time';
+import RangeSlider from './RangeSlider';
 
 interface VideoModalProps {
   title: string;
@@ -236,11 +237,6 @@ export function VideoModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose, togglePlay, nudgeBy, toggleMute, toggleFullscreen]);
 
-  const progressPct = Math.max(
-    0,
-    Math.min(100, (currentTime / effectiveDuration) * 100),
-  );
-
   return (
     <div
       role="dialog"
@@ -363,28 +359,16 @@ export function VideoModal({
                 {formatTimecode(currentTime, false)}
               </span>
 
-              <div className="group relative flex h-5 flex-1 items-center">
-                <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--bg-subtle)] transition-[height] duration-200 ease-out group-hover:h-2">
-                  <div
-                    className="h-full rounded-full bg-[#F26B35] transition-[width] duration-75 ease-linear"
-                    style={{ width: `${progressPct}%` }}
-                  />
-                </div>
-                <div
-                  className="pointer-events-none absolute h-4 w-4 -translate-x-1/2 rounded-full border-2 border-[var(--bg-card)] bg-[#F26B35] shadow-[0_2px_8px_rgba(20,20,20,0.28)] transition-transform duration-150 ease-out group-hover:scale-110 group-active:scale-95"
-                  style={{ left: `${progressPct}%` }}
-                />
-                <input
-                  type="range"
-                  min={0}
-                  max={effectiveDuration}
-                  step={0.05}
-                  value={Math.min(currentTime, effectiveDuration)}
-                  onChange={(e) => seekTo(parseFloat(e.target.value))}
-                  aria-label="Clip playback position"
-                  className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
-                />
-              </div>
+              <RangeSlider
+                min={0}
+                max={effectiveDuration}
+                step={0.05}
+                value={Math.min(currentTime, effectiveDuration)}
+                onChange={seekTo}
+                ariaLabel="Clip playback position"
+                tone="dark"
+                className="flex-1"
+              />
 
               <span className="font-mono-tabular w-16 shrink-0 text-right text-xs text-[#A8A39B]">
                 {formatTimecode(effectiveDuration, false)}
@@ -499,16 +483,17 @@ export function VideoModal({
                       <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
                   </button>
-                  <input
-                    type="range"
+                  <RangeSlider
                     min={0}
                     max={1}
                     step={0.05}
                     value={isMuted ? 0 : volume}
-                    onChange={(e) => handleVolumeChange(parseFloat(e.target.value))}
-                    aria-label="Volume"
-                    style={{ '--range-progress': `${isMuted ? 0 : volume * 100}%` } as any}
-                    className="themed-range h-5 w-16"
+                    onChange={handleVolumeChange}
+                    ariaLabel="Volume"
+                    size="sm"
+                    tone="dark"
+                    dotCount={7}
+                    className="w-20"
                   />
                 </div>
 

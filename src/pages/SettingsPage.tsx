@@ -19,6 +19,7 @@ import { CutModeSetting, FitModeSetting } from '../engine';
 import { RATIOS, RatioId } from '../utils/configLoader';
 import { isFileSystemAccessSupported } from '../utils/fileSystem';
 import { SELECTION_MODE_THRESHOLDS } from '../utils/selectionMode';
+import RangeSlider from '../components/RangeSlider';
 import Select from '../components/Select';
 import {
   AppSettings,
@@ -601,21 +602,21 @@ export function SettingsPage({
                     {settings.crf}
                   </span>
                 </div>
-                <input
+                <RangeSlider
                   id="crf-slider"
-                  type="range"
                   min={14}
                   max={35}
+                  step={1}
                   value={settings.crf}
-                  onChange={(e) =>
+                  ariaLabel="CRF quality"
+                  onChange={(crf) =>
                     updateAndFlash({
                       ...settings,
                       qualityPreset: 'custom',
-                      crf: parseInt(e.target.value, 10),
+                      crf: Math.round(crf),
                     })
                   }
-                  style={{ '--range-progress': `${((settings.crf - 14) / (35 - 14)) * 100}%` } as any}
-                  className="themed-range mt-2 w-full"
+                  className="mt-2 w-full"
                 />
               </div>
 
@@ -1146,21 +1147,20 @@ export function SettingsPage({
                   {settings.fileSizeWarningMB} MB
                 </span>
               </div>
-              <input
+              <RangeSlider
                 id="warn-size"
-                type="range"
                 min={100}
                 max={10000}
                 step={100}
                 value={settings.fileSizeWarningMB}
-                onChange={(e) =>
+                ariaLabel="Large file confirmation threshold"
+                onChange={(mb) =>
                   updateAndFlash({
                     ...settings,
-                    fileSizeWarningMB: parseInt(e.target.value, 10),
+                    fileSizeWarningMB: Math.round(mb),
                   })
                 }
-                style={{ '--range-progress': `${((settings.fileSizeWarningMB - 100) / (10000 - 100)) * 100}%` } as any}
-                className="themed-range mt-2 w-full"
+                className="mt-2 w-full"
               />
             </div>
 

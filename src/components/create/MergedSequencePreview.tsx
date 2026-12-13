@@ -2,6 +2,7 @@ import { Film, Pause, Play, SkipBack, SkipForward, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { SourceVideo } from '../../types/app';
 import { formatDurationHuman, formatTimecode } from '../../utils/time';
+import RangeSlider from '../RangeSlider';
 
 export interface SequencePreviewPart {
   id: string;
@@ -243,16 +244,15 @@ export function MergedSequencePreview({
           })}
         </div>
 
-        <input
-          type="range"
+        <RangeSlider
           min={0}
           max={totalDuration > 0 ? totalDuration : 1}
           step={0.01}
           value={Math.min(globalTime, totalDuration || 1)}
-          onChange={(e) => setGlobalTime(parseFloat(e.target.value))}
-          aria-label="Merged sequence timeline"
-          style={{ '--range-progress': `${totalDuration > 0 ? (Math.min(globalTime, totalDuration) / totalDuration) * 100 : 0}%` } as any}
-          className="themed-range h-5 w-full"
+          onChange={setGlobalTime}
+          ariaLabel="Merged sequence timeline"
+          tone="dark"
+          className="w-full"
         />
 
         <div className="flex flex-wrap items-center justify-between gap-2">

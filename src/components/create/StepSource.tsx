@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { SourceVideo } from '../../types/app';
 import { EditableCut, TargetCutParseItem } from '../../utils/cutsParser';
 import { formatTimecode, parseTimestamp } from '../../utils/time';
+import RangeSlider from '../RangeSlider';
 import { SourceZone } from '../SourceZone';
 import { VideoCutsEntryTabs } from './VideoCutsEntryTabs';
 
@@ -422,17 +423,15 @@ export function StepSource({
                   )}
                 </button>
 
-                <input
-                  type="range"
+                <RangeSlider
                   min={0}
                   max={quickDuration > 0 ? quickDuration : 1}
                   step={0.05}
                   value={Math.min(quickCurrentTime, quickDuration || 1)}
                   disabled={quickDuration <= 0}
-                  onChange={(e) => seekQuick(parseFloat(e.target.value))}
-                  aria-label="Quick cut timeline scrubber"
-                  style={{ '--range-progress': `${quickDuration > 0 ? (Math.min(quickCurrentTime, quickDuration) / quickDuration) * 100 : 0}%` } as any}
-                  className="themed-range h-5 min-w-0 flex-1 disabled:cursor-not-allowed disabled:opacity-40"
+                  onChange={seekQuick}
+                  ariaLabel="Quick cut timeline scrubber"
+                  className="min-w-0 flex-1"
                 />
 
                 <span className="font-mono-tabular shrink-0 text-xs font-semibold text-[var(--text-secondary)]">

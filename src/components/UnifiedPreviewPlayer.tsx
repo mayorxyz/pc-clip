@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { SourceVideo } from '../types/app';
 import { formatTimecode } from '../utils/time';
+import RangeSlider from './RangeSlider';
 
 interface UnifiedPreviewPlayerProps {
   source: SourceVideo | null;
@@ -265,31 +266,18 @@ export function UnifiedPreviewPlayer({
           )}
         </div>
 
-        <div className="relative flex h-7 items-center">
-          <div className="pointer-events-none absolute inset-x-0 h-2 rounded-full bg-[var(--bg-subtle)]">
-            {duration > 0 && endPercent > startPercent && (
-              <div
-                className="absolute top-0 h-2 rounded-full bg-[#F26B35]/60"
-                style={{
-                  left: `${startPercent}%`,
-                  width: `${Math.max(0.5, endPercent - startPercent)}%`,
-                }}
-              />
-            )}
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={duration > 0 ? duration : 1}
-            step={0.01}
-            value={Math.min(currentTime, duration || 1)}
-            disabled={!source || duration <= 0}
-            onChange={(e) => onSeek(parseFloat(e.target.value))}
-            aria-label="Video timeline position"
-            style={{ '--range-progress': `${duration > 0 ? (Math.min(currentTime, duration) / duration) * 100 : 0}%` } as any}
-            className="themed-range relative z-10 h-6 w-full disabled:cursor-not-allowed disabled:opacity-40"
-          />
-        </div>
+        <RangeSlider
+          min={0}
+          max={duration > 0 ? duration : 1}
+          step={0.01}
+          value={Math.min(currentTime, duration || 1)}
+          disabled={!source || duration <= 0}
+          onChange={onSeek}
+          ariaLabel="Video timeline position"
+          highlightStartPct={duration > 0 && endPercent > startPercent ? startPercent : undefined}
+          highlightEndPct={duration > 0 && endPercent > startPercent ? endPercent : undefined}
+          className="w-full"
+        />
       </div>
 
       {/* Transport & Nudge */}
