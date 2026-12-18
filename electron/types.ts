@@ -10,6 +10,7 @@ export interface EncoderProbeResult {
     reason?: string;
   }>;
   ffmpegVersion: string;
+  isNewFfmpeg: boolean;
   supportsFpsMode: boolean;
   supportsZscaleTonemap: boolean;
   licensePath?: string;

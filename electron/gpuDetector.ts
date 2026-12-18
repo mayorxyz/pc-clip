@@ -39,12 +39,21 @@ async function runBinaryQuick(
   }
 }
 
-function parseVersionSupportsFpsMode(versionLine: string): boolean {
-  const m = versionLine.match(/ffmpeg version\s+(\d+)\.(\d+)/i);
-  if (!m) return false;
-  const major = parseInt(m[1], 10);
-  const minor = parseInt(m[2], 10);
-  return major > 5 || (major === 5 && minor >= 1);
+export function parseFfmpegVersionCapabilities(versionLine: string): {
+  isNewFfmpeg: boolean;
+  supportsFpsMode: boolean;
+} {
+  const line = (versionLine || '').trim();
+  const isNightly = /^ffmpeg version N-/.test(line);
+  const verMatch = line.match(/^ffmpeg version\s+n?(\d+)(?:\.(\d+))?/i);
+  const major = verMatch ? parseInt(verMatch[1], 10) : null;
+  const minor = verMatch && verMatch[2] !== undefined ? parseInt(verMatch[2], 10) : 0;
+
+  const isNewFfmpeg = isNightly || (major !== null && major >= 7);
+  const supportsFpsMode =
+    isNewFfmpeg || (major !== null && (major > 5 || (major === 5 && minor >= 1)));
+
+  return { isNewFfmpeg, supportsFpsMode };
 }
 
 /**
@@ -59,7 +68,7 @@ export async function detectEncoders(forceRefresh = false): Promise<EncoderProbe
   const { ffmpegPath, licensePath } = resolveFfmpegBinaries();
   const verRes = await runBinaryQuick(ffmpegPath, ['-version'], 4000);
   const firstLine = (verRes.stdout || verRes.stderr).split(/\r?\n/)[0] || 'FFmpeg';
-  const supportsFpsMode = parseVersionSupportsFpsMode(firstLine);
+  const { isNewFfmpeg, supportsFpsMode } = parseFfmpegVersionCapabilities(firstLine);
 
   const filtersRes = await runBinaryQuick(ffmpegPath, ['-hide_banner', '-filters'], 4000);
   const filterText = filtersRes.stdout + filtersRes.stderr;
@@ -134,6 +143,7 @@ export async function detectEncoders(forceRefresh = false): Promise<EncoderProbe
     available: available.length > 0 ? available : ['libx264'],
     tested,
     ffmpegVersion: firstLine,
+    isNewFfmpeg,
     supportsFpsMode,
     supportsZscaleTonemap,
     licensePath,

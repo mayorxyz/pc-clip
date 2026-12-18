@@ -1298,7 +1298,7 @@ export async function runCutJob(
         '-loglevel',
         'error',
         ...inputArgs,
-        '-filter_complex_script',
+        caps.isNewFfmpeg ? '-/filter_complex' : '-filter_complex_script',
         filterScriptPath,
         '-map',
         '[vout]',

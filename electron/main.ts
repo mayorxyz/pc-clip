@@ -445,8 +445,18 @@ app.whenReady().then(() => {
   registerIpcHandlers();
   createWindow();
 
-  // Warm GPU encoder verification quietly in the background
-  void detectEncoders().catch(() => {});
+  // Warm GPU encoder verification quietly in the background and log FFmpeg capability flags
+  void detectEncoders()
+    .then((caps) => {
+      const filterFlag = caps.isNewFfmpeg ? '-/filter_complex' : '-filter_complex_script';
+      const syncFlag = caps.supportsFpsMode ? '-fps_mode cfr' : '-vsync cfr';
+      console.info(
+        `[Clipper] FFmpeg startup probe: "${caps.ffmpegVersion}" | isNewFfmpeg=${caps.isNewFfmpeg} | supportsFpsMode=${caps.supportsFpsMode} | filterFlag=${filterFlag} | syncFlag=${syncFlag} | preferredEncoder=${caps.preferred}`,
+      );
+    })
+    .catch((err) => {
+      console.warn('[Clipper] FFmpeg startup probe failed:', err);
+    });
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

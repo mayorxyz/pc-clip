@@ -66,6 +66,7 @@ export function resolveFfmpegBinaries(): ResolvedFfmpegBinaries {
 
   const ffmpegBin =
     existingFile([
+      process.env.CLIPPER_FFMPEG_PATH,
       resBin ? path.join(resBin, `ffmpeg${exeSuffix}`) : null,
       path.join(cwdBin, `ffmpeg${exeSuffix}`),
       tryPackagePath('ffmpeg-static'),
@@ -73,6 +74,7 @@ export function resolveFfmpegBinaries(): ResolvedFfmpegBinaries {
 
   const ffprobeBin =
     existingFile([
+      process.env.CLIPPER_FFPROBE_PATH,
       resBin ? path.join(resBin, `ffprobe${exeSuffix}`) : null,
       path.join(cwdBin, `ffprobe${exeSuffix}`),
       tryPackagePath('ffprobe-static'),
