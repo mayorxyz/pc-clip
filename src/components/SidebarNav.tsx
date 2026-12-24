@@ -242,26 +242,17 @@ export function SidebarNav({
             )}
           </button>
 
-          <div
-            className={`shrink-0 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] transition-all duration-200 ${
-              collapsed ? 'flex items-center justify-center p-2.5' : 'px-4 py-2'
-            }`}
-            title={collapsed ? 'Local desktop workspace' : undefined}
-          >
-            {collapsed ? (
+          {collapsed && (
+            <div
+              className="flex shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5 transition-all duration-200"
+              title="Local desktop workspace"
+            >
               <span
                 className="h-2 w-2 rounded-full bg-[var(--status-ok-text)]"
                 aria-label="Local desktop workspace active"
               />
-            ) : (
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[var(--text-secondary)]">
-                <span className="truncate font-medium text-[var(--text-primary)]">
-                  Local workspace
-                </span>
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--status-ok-text)]" />
-              </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
       </aside>
 
