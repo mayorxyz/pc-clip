@@ -14,9 +14,14 @@ import {
   probeMedia,
   runCutJob,
 } from './ffmpegRunner';
+import {
+  cancelAudioExtraction,
+  extractAudioBatch,
+  killAllAudioWork,
+} from './audioRunner';
 import { detectEncoders } from './gpuDetector';
 import { AppDataPaths, getAppDataPaths, readJsonAtomic, writeJsonAtomic } from './storageStore';
-import { DesktopCutJobPayload, ScannedDiskFile } from './types';
+import { AudioExtractRequest, DesktopCutJobPayload, ScannedDiskFile } from './types';
 import {
   fromWinLongPath,
   mediaUrlToPath,
@@ -374,6 +379,18 @@ function registerIpcHandlers(): void {
     cancelCutJob(jobId);
   });
 
+  ipcMain.handle('audio:extract', async (_e, payload: AudioExtractRequest) => {
+    const resolvedDir = payload.outputDir || getDefaultOutputDirectory();
+    fs.mkdirSync(toWinLongPath(resolvedDir), { recursive: true });
+    return extractAudioBatch({ ...payload, outputDir: resolvedDir }, (evt) => {
+      mainWindow?.webContents.send('audio:progress', evt);
+    });
+  });
+
+  ipcMain.handle('audio:cancel', async (_e, jobId?: string) => {
+    cancelAudioExtraction(jobId);
+  });
+
   ipcMain.handle('storage:get-default-paths', async () => ({
     videosDir: getVideosDirectory(),
     defaultOutputDir: getDefaultOutputDirectory(),
@@ -466,6 +483,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  killAllAudioWork();
   cancelAllActiveWork(appPaths?.tempDir);
 });
 

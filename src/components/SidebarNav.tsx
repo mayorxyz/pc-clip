@@ -1,4 +1,5 @@
 import {
+  AudioLines,
   Film,
   FolderOpen,
   Layers,
@@ -51,6 +52,7 @@ export function SidebarNav({
       badge: clipCount > 0 ? clipCount : undefined,
     },
     { id: 'create', label: 'Create', icon: Scissors },
+    { id: 'audio', label: 'Audio', icon: AudioLines },
     {
       id: 'queue',
       label: 'Queue',

@@ -1,5 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import {
+  AudioExtractRequest,
+  AudioExtractResult,
+  AudioProgressEvent,
   DesktopCutJobPayload,
   DesktopJobProgress,
   DesktopJobResult,
@@ -98,6 +101,22 @@ export const clipperDesktopBridge = {
       ipcRenderer.on('ffmpeg:job-progress', handler);
       return () => {
         ipcRenderer.removeListener('ffmpeg:job-progress', handler);
+      };
+    },
+  },
+
+  audio: {
+    extract: (payload: AudioExtractRequest): Promise<AudioExtractResult> =>
+      ipcRenderer.invoke('audio:extract', payload),
+    cancel: (jobId?: string): Promise<void> =>
+      ipcRenderer.invoke('audio:cancel', jobId),
+    onProgress: (cb: (evt: AudioProgressEvent) => void): (() => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, payload: AudioProgressEvent) => {
+        cb(payload);
+      };
+      ipcRenderer.on('audio:progress', handler);
+      return () => {
+        ipcRenderer.removeListener('audio:progress', handler);
       };
     },
   },

@@ -1,4 +1,7 @@
 import type {
+  AudioExtractRequest,
+  AudioExtractResult,
+  AudioProgressEvent,
   DesktopCutJobPayload,
   DesktopJobProgress,
   DesktopJobResult,
@@ -55,6 +58,11 @@ export interface ClipperDesktopAPI {
     runJob: (payload: DesktopCutJobPayload) => Promise<DesktopJobResult>;
     cancelJob: (jobId?: string) => Promise<void>;
     onJobProgress: (cb: (evt: DesktopJobProgress) => void) => () => void;
+  };
+  audio: {
+    extract: (payload: AudioExtractRequest) => Promise<AudioExtractResult>;
+    cancel: (jobId?: string) => Promise<void>;
+    onProgress: (cb: (evt: AudioProgressEvent) => void) => () => void;
   };
   storage: {
     getDefaultPaths: () => Promise<{

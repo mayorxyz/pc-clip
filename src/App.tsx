@@ -15,6 +15,7 @@ import {
   getFileIndex,
   IndexedSourceFile,
 } from './engine';
+import { AudioPage } from './pages/AudioPage';
 import { CreatePage } from './pages/CreatePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { QueuePage } from './pages/QueuePage';
@@ -250,6 +251,7 @@ export default function App() {
   const probeAbortRef = useRef<AbortController | null>(null);
 
   const [activePage, setActivePage] = useState<PageId>('library');
+  const [audioPageVisited, setAudioPageVisited] = useState(false);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [defaultPaths, setDefaultPaths] = useState<DefaultDesktopPaths | null>(null);
   const [encoderInfo, setEncoderInfo] = useState<EncoderProbeResult | null>(null);
@@ -1484,7 +1486,10 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-[var(--bg-page)] text-[var(--text-primary)] lg:flex-row">
       <SidebarNav
         activePage={activePage}
-        onNavigate={setActivePage}
+        onNavigate={(page) => {
+          if (page === 'audio') setAudioPageVisited(true);
+          setActivePage(page);
+        }}
         onNewClip={handleNewClip}
         clipCount={clips.length}
         activeQueueCount={activeQueueCount}
@@ -1583,6 +1588,15 @@ export default function App() {
               finishedClip={finishedCreateClip}
               onDismissFinishedClip={() => setFinishedCreateClip(null)}
             />
+          )}
+
+          {(audioPageVisited || activePage === 'audio') && (
+            <div className={activePage === 'audio' ? '' : 'hidden'}>
+              <AudioPage
+                defaultOutputDir={effectiveDesktopOutputDir}
+                onRevealPath={handleRevealClip}
+              />
+            </div>
           )}
 
           {activePage === 'queue' && (

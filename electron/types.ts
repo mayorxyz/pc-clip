@@ -135,3 +135,56 @@ export interface ScannedDiskFile {
   sizeBytes: number;
   lastModified: number;
 }
+
+export type AudioFormatPreset = 'ai' | 'high';
+
+export type AudioItemStatus =
+  | 'queued'
+  | 'running'
+  | 'done'
+  | 'skipped'
+  | 'failed'
+  | 'cancelled';
+
+export interface AudioExtractRequest {
+  jobId: string;
+  inputPaths: string[];
+  outputDir: string;
+  format: AudioFormatPreset;
+  splitMinutes?: number | null;
+}
+
+export interface AudioProgressEvent {
+  jobId: string;
+  filePath: string;
+  fileName: string;
+  index: number;
+  total: number;
+  status: AudioItemStatus;
+  progress: number;
+  stage: string;
+  outputPaths?: string[];
+  error?: string;
+  reason?: string;
+  durationSeconds?: number;
+  sizeBytes?: number;
+  partCount?: number;
+}
+
+export interface AudioItemResult {
+  filePath: string;
+  fileName: string;
+  status: AudioItemStatus;
+  outputPaths: string[];
+  error?: string;
+  reason?: string;
+  durationSeconds?: number;
+  sizeBytes?: number;
+}
+
+export interface AudioExtractResult {
+  jobId: string;
+  cancelled: boolean;
+  items: AudioItemResult[];
+}
+
