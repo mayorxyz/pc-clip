@@ -188,3 +188,50 @@ export interface AudioExtractResult {
   items: AudioItemResult[];
 }
 
+export type CaptionLanguage = 'auto' | 'en';
+
+export interface CaptionExtractRequest {
+  jobId: string;
+  inputPaths: string[];
+  outputDir: string;
+  language: CaptionLanguage;
+}
+
+export interface CaptionProgressEvent {
+  jobId: string;
+  filePath: string;
+  fileName: string;
+  index: number;
+  total: number;
+  status: AudioItemStatus;
+  progress: number;
+  stage: string;
+  outputPaths?: string[];
+  srtPath?: string;
+  txtPath?: string;
+  jsonPath?: string;
+  error?: string;
+  reason?: string;
+  durationSeconds?: number;
+  sizeBytes?: number;
+}
+
+export interface CaptionItemResult {
+  filePath: string;
+  fileName: string;
+  status: AudioItemStatus;
+  outputPaths: string[];
+  srtPath?: string;
+  txtPath?: string;
+  jsonPath?: string;
+  error?: string;
+  reason?: string;
+  durationSeconds?: number;
+  sizeBytes?: number;
+}
+
+export interface CaptionExtractResult {
+  jobId: string;
+  cancelled: boolean;
+  items: CaptionItemResult[];
+}

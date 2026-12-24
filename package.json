@@ -16,7 +16,7 @@
     "preview": "vite preview",
     "clean": "rm -rf dist dist-electron release server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx electron/gpuDetector.test.ts && tsx src/engine/fitMode.test.ts && tsx src/utils/cutsParser.test.ts && tsx src/utils/cutGenerators.test.ts"
+    "test": "tsx electron/gpuDetector.test.ts && tsx electron/captionRunner.test.ts && tsx src/engine/fitMode.test.ts && tsx src/utils/cutsParser.test.ts && tsx src/utils/cutGenerators.test.ts"
   },
   "dependencies": {
     "@ffmpeg/core": "^0.12.10",

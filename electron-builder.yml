@@ -22,9 +22,6 @@ win:
     - target: nsis
       arch:
         - x64
-    - target: portable
-      arch:
-        - x64
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -33,5 +30,3 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Clipper
   artifactName: Clipper-Setup-${version}-win-x64.${ext}
-portable:
-  artifactName: Clipper-Portable-${version}-win-x64.${ext}

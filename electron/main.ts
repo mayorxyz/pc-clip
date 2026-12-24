@@ -19,9 +19,19 @@ import {
   extractAudioBatch,
   killAllAudioWork,
 } from './audioRunner';
+import {
+  cancelCaptionExtraction,
+  extractCaptionsBatch,
+  killAllCaptionWork,
+} from './captionRunner';
 import { detectEncoders } from './gpuDetector';
 import { AppDataPaths, getAppDataPaths, readJsonAtomic, writeJsonAtomic } from './storageStore';
-import { AudioExtractRequest, DesktopCutJobPayload, ScannedDiskFile } from './types';
+import {
+  AudioExtractRequest,
+  CaptionExtractRequest,
+  DesktopCutJobPayload,
+  ScannedDiskFile,
+} from './types';
 import {
   fromWinLongPath,
   mediaUrlToPath,
@@ -391,6 +401,23 @@ function registerIpcHandlers(): void {
     cancelAudioExtraction(jobId);
   });
 
+  ipcMain.handle('captions:extract', async (_e, payload: CaptionExtractRequest) => {
+    const resolvedDir = payload.outputDir || getDefaultOutputDirectory();
+    fs.mkdirSync(toWinLongPath(resolvedDir), { recursive: true });
+    fs.mkdirSync(toWinLongPath(appPaths.tempDir), { recursive: true });
+    return extractCaptionsBatch(
+      { ...payload, outputDir: resolvedDir },
+      appPaths.tempDir,
+      (evt) => {
+        mainWindow?.webContents.send('captions:progress', evt);
+      },
+    );
+  });
+
+  ipcMain.handle('captions:cancel', async (_e, jobId?: string) => {
+    cancelCaptionExtraction(jobId);
+  });
+
   ipcMain.handle('storage:get-default-paths', async () => ({
     videosDir: getVideosDirectory(),
     defaultOutputDir: getDefaultOutputDirectory(),
@@ -483,6 +510,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  killAllCaptionWork();
   killAllAudioWork();
   cancelAllActiveWork(appPaths?.tempDir);
 });

@@ -3,6 +3,9 @@ import {
   AudioExtractRequest,
   AudioExtractResult,
   AudioProgressEvent,
+  CaptionExtractRequest,
+  CaptionExtractResult,
+  CaptionProgressEvent,
   DesktopCutJobPayload,
   DesktopJobProgress,
   DesktopJobResult,
@@ -117,6 +120,22 @@ export const clipperDesktopBridge = {
       ipcRenderer.on('audio:progress', handler);
       return () => {
         ipcRenderer.removeListener('audio:progress', handler);
+      };
+    },
+  },
+
+  captions: {
+    extract: (payload: CaptionExtractRequest): Promise<CaptionExtractResult> =>
+      ipcRenderer.invoke('captions:extract', payload),
+    cancel: (jobId?: string): Promise<void> =>
+      ipcRenderer.invoke('captions:cancel', jobId),
+    onProgress: (cb: (evt: CaptionProgressEvent) => void): (() => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, payload: CaptionProgressEvent) => {
+        cb(payload);
+      };
+      ipcRenderer.on('captions:progress', handler);
+      return () => {
+        ipcRenderer.removeListener('captions:progress', handler);
       };
     },
   },

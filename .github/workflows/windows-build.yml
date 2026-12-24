@@ -1,4 +1,4 @@
-name: Build Windows Installer & Portable Exe
+name: Build Windows Installer
 
 on:
   workflow_dispatch:
@@ -39,17 +39,34 @@ jobs:
           }
           Write-Host "Verified libx264, h264_nvenc, h264_qsv, h264_amf support."
 
+      - name: Fetch Windows whisper.cpp binaries, DLLs & model
+        run: node scripts/fetch-win-whisper.mjs
+
+      - name: Verify bundled whisper.cpp binaries & model
+        shell: pwsh
+        run: |
+          if (!(Test-Path "resources/bin/whisper/whisper-cli.exe")) { throw "Missing resources/bin/whisper/whisper-cli.exe" }
+          if (!(Test-Path "resources/bin/whisper/whisper.dll")) { throw "Missing resources/bin/whisper/whisper.dll" }
+          if (!(Test-Path "resources/bin/whisper/ggml.dll")) { throw "Missing resources/bin/whisper/ggml.dll" }
+          $dlls = Get-ChildItem "resources/bin/whisper" -Filter "*.dll"
+          if ($dlls.Count -lt 1) { throw "No DLLs found in resources/bin/whisper" }
+          $modelPath = "resources/bin/models/ggml-large-v3-turbo-q5_0.bin"
+          if (!(Test-Path $modelPath)) { throw "Missing $modelPath" }
+          $modelSize = (Get-Item $modelPath).Length
+          if ($modelSize -lt 500MB) { throw "Model file $modelPath looks truncated ($modelSize bytes)" }
+          Write-Host "Verified whisper-cli.exe, $($dlls.Count) DLL(s), and $modelPath ($([math]::Round($modelSize / 1MB, 1)) MB)."
+
       - name: Typecheck and run unit tests
         run: |
           npm run lint
           npm test
 
-      - name: Build Windows NSIS Setup & Portable .exe
+      - name: Build Windows NSIS Setup .exe
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: npm run dist:win
 
-      - name: Upload Windows installers
+      - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
           name: clipper-windows-x64

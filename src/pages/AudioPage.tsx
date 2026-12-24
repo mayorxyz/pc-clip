@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Play,
   RotateCcw,
+  Subtitles,
   Trash2,
   Upload,
   XCircle,
@@ -16,6 +17,8 @@ import type {
   AudioFormatPreset,
   AudioItemStatus,
   AudioProgressEvent,
+  CaptionLanguage,
+  CaptionProgressEvent,
 } from '../../electron/types';
 import { StatusChip } from '../components/StatusChip';
 import { formatBytes, formatDurationHuman } from '../utils/time';
@@ -24,6 +27,8 @@ interface AudioPageProps {
   defaultOutputDir: string;
   onRevealPath?: (filePath: string) => Promise<void> | void;
 }
+
+type ActiveActionMode = 'audio' | 'captions' | null;
 
 interface AudioListItem {
   id: string;
@@ -34,6 +39,8 @@ interface AudioListItem {
   progress: number;
   stage: string;
   outputPaths: string[];
+  captionOutputPaths: string[];
+  lastAction?: 'audio' | 'captions';
   error?: string;
   reason?: string;
   durationSeconds?: number;
@@ -59,11 +66,12 @@ function getPreviewFilename(format: AudioFormatPreset, splitEnabled: boolean): s
 export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
   const [items, setItems] = useState<AudioListItem[]>([]);
   const [format, setFormat] = useState<AudioFormatPreset>('ai');
+  const [captionLanguage, setCaptionLanguage] = useState<CaptionLanguage>('auto');
   const [outputDir, setOutputDir] = useState<string>('');
   const [splitEnabled, setSplitEnabled] = useState(false);
   const [splitMinutes, setSplitMinutes] = useState<string>('10');
   const [isDragging, setIsDragging] = useState(false);
-  const [isRunning, setIsRunning] = useState(false);
+  const [activeMode, setActiveMode] = useState<ActiveActionMode>(null);
   const [activeJobId, setActiveJobId] = useState<string | null>(null);
   const [bannerMessage, setBannerMessage] = useState<{
     tone: 'info' | 'warn' | 'error';
@@ -72,36 +80,66 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
   const [expandedItemIds, setExpandedItemIds] = useState<Record<string, boolean>>({});
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  const isRunning = activeMode !== null;
   const isDesktop = Boolean(window.clipperDesktop);
   const effectiveOutputDir = outputDir || defaultOutputDir;
 
   // Keep live per-file progress synchronized from Electron main process
   useEffect(() => {
     const bridge = window.clipperDesktop;
-    if (!bridge?.audio) return;
+    const unsubs: Array<() => void> = [];
 
-    const unsubscribe = bridge.audio.onProgress((evt: AudioProgressEvent) => {
-      setItems((prev) =>
-        prev.map((item) => {
-          if (item.filePath !== evt.filePath) return item;
-          return {
-            ...item,
-            status: evt.status,
-            progress: evt.progress,
-            stage: evt.stage,
-            outputPaths: evt.outputPaths ?? item.outputPaths,
-            error: evt.error,
-            reason: evt.reason,
-            durationSeconds: evt.durationSeconds ?? item.durationSeconds,
-            outputSizeBytes: evt.sizeBytes ?? item.outputSizeBytes,
-            partCount: evt.partCount ?? item.partCount,
-          };
+    if (bridge?.audio) {
+      unsubs.push(
+        bridge.audio.onProgress((evt: AudioProgressEvent) => {
+          setItems((prev) =>
+            prev.map((item) => {
+              if (item.filePath !== evt.filePath) return item;
+              return {
+                ...item,
+                status: evt.status,
+                progress: evt.progress,
+                stage: evt.stage,
+                lastAction: 'audio',
+                outputPaths: evt.outputPaths ?? item.outputPaths,
+                error: evt.error,
+                reason: evt.reason,
+                durationSeconds: evt.durationSeconds ?? item.durationSeconds,
+                outputSizeBytes: evt.sizeBytes ?? item.outputSizeBytes,
+                partCount: evt.partCount ?? item.partCount,
+              };
+            }),
+          );
         }),
       );
-    });
+    }
+
+    if (bridge?.captions) {
+      unsubs.push(
+        bridge.captions.onProgress((evt: CaptionProgressEvent) => {
+          setItems((prev) =>
+            prev.map((item) => {
+              if (item.filePath !== evt.filePath) return item;
+              return {
+                ...item,
+                status: evt.status,
+                progress: evt.progress,
+                stage: evt.stage,
+                lastAction: 'captions',
+                captionOutputPaths: evt.outputPaths ?? item.captionOutputPaths,
+                error: evt.error,
+                reason: evt.reason,
+                durationSeconds: evt.durationSeconds ?? item.durationSeconds,
+                outputSizeBytes: evt.sizeBytes ?? item.outputSizeBytes,
+              };
+            }),
+          );
+        }),
+      );
+    }
 
     return () => {
-      unsubscribe();
+      for (const unsub of unsubs) unsub();
     };
   }, []);
 
@@ -137,8 +175,9 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
           sizeBytes: statMap[p],
           status: 'queued',
           progress: 0,
-          stage: 'Ready to extract',
+          stage: 'Ready',
           outputPaths: [],
+          captionOutputPaths: [],
         });
       }
       return additions.length > 0 ? [...prev, ...additions] : prev;
@@ -262,16 +301,17 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
 
     const jobId = `audio_${Date.now()}`;
     setActiveJobId(jobId);
-    setIsRunning(true);
+    setActiveMode('audio');
     setBannerMessage(null);
 
-    // Reset all items to queued for this run
+    // Reset all items to queued for this audio run (preserve any prior caption outputs)
     setItems((prev) =>
       prev.map((item) => ({
         ...item,
         status: 'queued',
         progress: 0,
         stage: 'Waiting in queue',
+        lastAction: 'audio',
         outputPaths: [],
         error: undefined,
         reason: undefined,
@@ -296,7 +336,7 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
       if (result.cancelled) {
         setBannerMessage({
           tone: 'info',
-          text: 'Extraction cancelled. Any partial output from the interrupted file was deleted.',
+          text: 'Audio extraction cancelled. Any partial output from the interrupted file was deleted.',
         });
       } else if (failedCount > 0 || skippedCount > 0) {
         const parts: string[] = [];
@@ -305,7 +345,7 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
         if (failedCount > 0) parts.push(`${failedCount} failed`);
         setBannerMessage({
           tone: failedCount > 0 ? 'warn' : 'info',
-          text: `Finished: ${parts.join(', ')}.`,
+          text: `Audio finished: ${parts.join(', ')}.`,
         });
       } else {
         setBannerMessage({
@@ -319,15 +359,96 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
         text: err instanceof Error ? err.message : 'Audio extraction failed.',
       });
     } finally {
-      setIsRunning(false);
+      setActiveMode(null);
+      setActiveJobId(null);
+    }
+  };
+
+  const handleStartCaptions = async () => {
+    if (isRunning || items.length === 0) return;
+
+    const bridge = window.clipperDesktop;
+    if (!bridge?.captions) {
+      setBannerMessage({
+        tone: 'warn',
+        text: 'Caption extraction requires the Clipper desktop app with bundled FFmpeg and Whisper.',
+      });
+      return;
+    }
+
+    const jobId = `captions_${Date.now()}`;
+    setActiveJobId(jobId);
+    setActiveMode('captions');
+    setBannerMessage(null);
+
+    // Reset item status for this caption run (preserve any prior audio outputs)
+    setItems((prev) =>
+      prev.map((item) => ({
+        ...item,
+        status: 'queued',
+        progress: 0,
+        stage: 'Waiting in queue',
+        lastAction: 'captions',
+        captionOutputPaths: [],
+        error: undefined,
+        reason: undefined,
+        outputSizeBytes: undefined,
+      })),
+    );
+
+    try {
+      const result = await bridge.captions.extract({
+        jobId,
+        inputPaths: items.map((i) => i.filePath),
+        outputDir: effectiveOutputDir,
+        language: captionLanguage,
+      });
+
+      const doneCount = result.items.filter((i) => i.status === 'done').length;
+      const skippedCount = result.items.filter((i) => i.status === 'skipped').length;
+      const failedCount = result.items.filter((i) => i.status === 'failed').length;
+
+      if (result.cancelled) {
+        setBannerMessage({
+          tone: 'info',
+          text: 'Caption extraction cancelled. Temporary audio and partial caption files were deleted.',
+        });
+      } else if (failedCount > 0 || skippedCount > 0) {
+        const parts: string[] = [];
+        if (doneCount > 0) parts.push(`${doneCount} transcribed`);
+        if (skippedCount > 0) parts.push(`${skippedCount} skipped`);
+        if (failedCount > 0) parts.push(`${failedCount} failed`);
+        setBannerMessage({
+          tone: failedCount > 0 ? 'warn' : 'info',
+          text: `Captions finished: ${parts.join(', ')}.`,
+        });
+      } else {
+        setBannerMessage({
+          tone: 'info',
+          text: `Extracted captions (.srt, .txt & .json) from ${doneCount} ${doneCount === 1 ? 'file' : 'files'}.`,
+        });
+      }
+    } catch (err) {
+      setBannerMessage({
+        tone: 'error',
+        text: err instanceof Error ? err.message : 'Caption extraction failed.',
+      });
+    } finally {
+      setActiveMode(null);
       setActiveJobId(null);
     }
   };
 
   const handleCancel = async () => {
     const bridge = window.clipperDesktop;
-    if (!bridge?.audio || !activeJobId) return;
-    await bridge.audio.cancel(activeJobId);
+    if (!bridge || !activeJobId) return;
+    if (activeMode === 'captions' && bridge.captions) {
+      await bridge.captions.cancel(activeJobId);
+      return;
+    }
+    if (activeMode === 'audio' && bridge.audio) {
+      await bridge.audio.cancel(activeJobId);
+    }
   };
 
   const summary = useMemo(() => {
@@ -351,16 +472,16 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs font-medium text-[var(--text-muted)]">Audio Extraction</p>
+          <p className="text-xs font-medium text-[var(--text-muted)]">Offline Extraction</p>
           <h1 className="font-display mt-0.5 text-2xl font-bold text-[var(--text-primary)]">
             Audio
           </h1>
           <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Extract audio tracks offline, one file at a time, without overwriting existing files.
+            Extract audio tracks or transcribe captions offline, one file at a time, without overwriting existing files.
           </p>
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           {items.length > 0 && !isRunning && (
             <button
               type="button"
@@ -379,20 +500,34 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
               className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-5 text-xs font-semibold text-[var(--status-err-text)] transition-colors hover:bg-[var(--status-err-bg-hover)]"
             >
               <XCircle className="h-4 w-4" aria-hidden="true" />
-              <span>Cancel</span>
+              <span>{activeMode === 'captions' ? 'Cancel captions' : 'Cancel audio'}</span>
             </button>
           ) : (
-            <button
-              type="button"
-              disabled={items.length === 0}
-              onClick={handleStartExtract}
-              className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-5 text-xs font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <Play className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
-              <span>
-                Extract audio{items.length > 0 ? ` (${items.length})` : ''}
-              </span>
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={items.length === 0}
+                onClick={handleStartCaptions}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-4 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Subtitles className="h-4 w-4 text-[#F26B35]" aria-hidden="true" />
+                <span>
+                  Extract captions{items.length > 0 ? ` (${items.length})` : ''}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={items.length === 0}
+                onClick={handleStartExtract}
+                className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-5 text-xs font-semibold text-[var(--btn-primary-text)] transition-colors hover:bg-[var(--btn-primary-hover)] disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <Play className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                <span>
+                  Extract audio{items.length > 0 ? ` (${items.length})` : ''}
+                </span>
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -402,8 +537,8 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
         <div className="flex items-start gap-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--accent-soft)] px-4 py-3 text-xs text-[var(--accent-text)]">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span>
-            You are viewing the web preview. Real offline FFmpeg audio extraction runs inside the
-            Clipper desktop app.
+            You are viewing the web preview. Real offline FFmpeg audio extraction and bundled Whisper
+            caption transcription run inside the Clipper desktop app.
           </span>
         </div>
       )}
@@ -513,6 +648,53 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
           </div>
         </div>
 
+        {/* Caption Settings Row (independent from audio extraction) */}
+        <div className="border-t border-[var(--border-hairline)] pt-4 grid gap-4 md:grid-cols-2 md:items-center">
+          <div>
+            <label className="block text-xs font-semibold text-[var(--text-primary)]">
+              Caption language
+            </label>
+            <div className="mt-1.5 grid grid-cols-2 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1">
+              {(
+                [
+                  { id: 'auto', label: 'Auto' },
+                  { id: 'en', label: 'English' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => setCaptionLanguage(opt.id)}
+                  className={`min-h-[34px] rounded-full px-3 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                    captionLanguage === opt.id
+                      ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="text-[11px] leading-relaxed text-[var(--text-muted)] md:pt-4">
+            Outputs{' '}
+            <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+              video.srt
+            </span>{' '}
+            and{' '}
+            <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+              video.txt
+            </span>{' '}
+            (plus full{' '}
+            <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+              video.json
+            </span>{' '}
+            for styled captions later). Runs completely offline with bundled Whisper.
+          </div>
+        </div>
+
         {/* Output Folder Row */}
         <div className="border-t border-[var(--border-hairline)] pt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 flex-1">
@@ -568,7 +750,7 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
           <Upload className="h-5 w-5 text-[#F26B35]" aria-hidden="true" />
         </div>
         <h2 className="font-display mt-3 text-base font-bold text-[var(--text-primary)]">
-          Drop videos here to extract audio
+          Drop videos here to extract audio or captions
         </h2>
         <p className="mt-1 text-xs text-[var(--text-secondary)]">
           MP4, MOV, MKV, AVI, WebM, M4V · Files with no audio track are skipped automatically
@@ -607,7 +789,11 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
               {summary.running > 0 && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span>Extracting 1 at a time</span>
+                  <span>
+                    {activeMode === 'captions'
+                      ? 'Transcribing 1 at a time'
+                      : 'Extracting 1 at a time'}
+                  </span>
                 </>
               )}
               {summary.done > 0 && (
@@ -634,15 +820,26 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
           <ul className="divide-y divide-[var(--border-hairline)]">
             {items.map((item) => {
               const isExpanded = Boolean(expandedItemIds[item.id]);
-              const hasMultipleParts = item.outputPaths.length > 1;
-              const primaryOutput = item.outputPaths[0];
+              const activeOutputs =
+                item.lastAction === 'captions' ? item.captionOutputPaths : item.outputPaths;
+              const allOutputs = [
+                ...item.outputPaths,
+                ...item.captionOutputPaths,
+              ];
+              const hasExpandableOutputs = allOutputs.length > 1;
+              const primaryOutput = activeOutputs[0] ?? allOutputs[0];
+              const sizeLabel = item.lastAction === 'captions' ? 'captions' : 'audio';
 
               return (
                 <li key={item.id} className="px-6 py-4 space-y-2.5">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex min-w-0 flex-1 items-start gap-3">
                       <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--bg-input)] text-[var(--text-muted)]">
-                        <FileAudio className="h-4 w-4" aria-hidden="true" />
+                        {item.lastAction === 'captions' ? (
+                          <Subtitles className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <FileAudio className="h-4 w-4" aria-hidden="true" />
+                        )}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="truncate text-sm font-semibold text-[var(--text-primary)]">
@@ -664,7 +861,7 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
                             <>
                               <span aria-hidden="true">·</span>
                               <span className="font-mono-tabular font-medium text-[var(--text-primary)]">
-                                {formatBytes(item.outputSizeBytes)} audio
+                                {formatBytes(item.outputSizeBytes)} {sizeLabel}
                               </span>
                             </>
                           )}
@@ -704,7 +901,7 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
                         </button>
                       )}
 
-                      {hasMultipleParts && (
+                      {hasExpandableOutputs && (
                         <button
                           type="button"
                           onClick={() =>
@@ -715,7 +912,7 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
                           }
                           className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-input)] hover:text-[var(--text-primary)]"
                         >
-                          <span>{item.outputPaths.length} parts</span>
+                          <span>{allOutputs.length} files</span>
                           {isExpanded ? (
                             <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
                           ) : (
@@ -754,10 +951,10 @@ export function AudioPage({ defaultOutputDir, onRevealPath }: AudioPageProps) {
                     </div>
                   )}
 
-                  {/* Expandable Split Parts */}
-                  {hasMultipleParts && isExpanded && (
+                  {/* Expandable Output Files (split parts / .srt, .txt, .json) */}
+                  {hasExpandableOutputs && isExpanded && (
                     <div className="ml-12 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] divide-y divide-[var(--border-hairline)]">
-                      {item.outputPaths.map((outPath) => (
+                      {allOutputs.map((outPath) => (
                         <div
                           key={outPath}
                           className="flex items-center justify-between gap-3 px-3.5 py-2 text-xs"
