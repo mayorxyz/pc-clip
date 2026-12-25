@@ -121,6 +121,7 @@ export interface CutJobMetadata {
   hashtags?: string;
   srt?: string;
   frame_method?: string;
+  title?: string;
 }
 
 export interface VideoEncodeOptions {
@@ -169,6 +170,9 @@ export interface CutJobInput {
   videoOptions?: VideoEncodeOptions;
   audioOptions?: AudioEncodeOptions;
   metadata?: CutJobMetadata;
+  addCaptions?: boolean;
+  captionPresetId?: string | null;
+  brandPresetId?: string | null;
 }
 
 export type CutStep = 'reading' | 'cutting' | 'encoding' | 'saving';

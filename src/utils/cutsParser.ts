@@ -110,6 +110,7 @@ interface RawJsonCut {
   output?: string;
   label?: string;
   name?: string;
+  title?: string;
   merge?: boolean;
   parts?: RawJsonPart[];
   srt?: string;
@@ -369,6 +370,7 @@ export function autoParseCutsInput(
               hashtags: item.hashtags,
               srt: item.srt,
               frame_method: item.frame_method,
+              title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : undefined,
             },
             parseError: partParseError,
           });
@@ -425,6 +427,7 @@ export function autoParseCutsInput(
             hashtags: item.hashtags,
             srt: item.srt,
             frame_method: item.frame_method,
+            title: typeof item.title === 'string' && item.title.trim() ? item.title.trim() : undefined,
           },
           parseError,
         });
@@ -693,6 +696,7 @@ function buildTargetItemFromJsonObj(
         hashtags: typeof obj.hashtags === 'string' ? obj.hashtags : undefined,
         srt: typeof obj.srt === 'string' ? obj.srt : undefined,
         frame_method: typeof obj.frame_method === 'string' ? obj.frame_method : undefined,
+        title: typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : undefined,
       },
     };
   }
@@ -753,6 +757,7 @@ function buildTargetItemFromJsonObj(
       hashtags: typeof obj.hashtags === 'string' ? obj.hashtags : undefined,
       srt: typeof obj.srt === 'string' ? obj.srt : undefined,
       frame_method: typeof obj.frame_method === 'string' ? obj.frame_method : undefined,
+      title: typeof obj.title === 'string' && obj.title.trim() ? obj.title.trim() : undefined,
     },
   };
 }

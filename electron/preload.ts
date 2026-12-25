@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type {
   BrandPreset,
+  BulkBatchState,
   CachedTranscript,
   CaptionEditorExportRequest,
   CaptionEditorExportResult,
@@ -8,6 +9,8 @@ import type {
   CaptionEditorTranscribeRequest,
   CaptionEditorTranscribeResult,
   CaptionPreset,
+  CaptionProject,
+  CleanCopiesStats,
 } from '../src/captions/types';
 import {
   AudioExtractRequest,
@@ -191,6 +194,33 @@ export const clipperDesktopBridge = {
       ipcRenderer.invoke('captions-editor:load-brand-presets'),
     saveBrandPresets: (presets: BrandPreset[]): Promise<void> =>
       ipcRenderer.invoke('captions-editor:save-brand-presets', presets),
+    loadBatch: (): Promise<BulkBatchState | null> =>
+      ipcRenderer.invoke('captions-editor:load-batch'),
+    saveBatch: (batch: BulkBatchState): Promise<void> =>
+      ipcRenderer.invoke('captions-editor:save-batch', batch),
+    saveProject: (clipId: string, project: CaptionProject): Promise<boolean> =>
+      ipcRenderer.invoke('captions-editor:save-project', clipId, project),
+    loadProject: (clipId: string): Promise<CaptionProject | null> =>
+      ipcRenderer.invoke('captions-editor:load-project', clipId),
+    deleteProject: (clipId: string): Promise<boolean> =>
+      ipcRenderer.invoke('captions-editor:delete-project', clipId),
+    copyCleanClip: (
+      sourcePath: string,
+      clipId: string,
+    ): Promise<{ ok: boolean; cleanCopyPath?: string; sizeBytes?: number; createdAt?: number; error?: string }> =>
+      ipcRenderer.invoke('captions-editor:copy-clean-clip', sourcePath, clipId),
+    getCleanCopiesStats: (): Promise<CleanCopiesStats> =>
+      ipcRenderer.invoke('captions-editor:get-clean-copies-stats'),
+    deleteCleanCopy: (
+      cleanCopyPath: string,
+    ): Promise<{ ok: boolean; deletedBytes: number; error?: string }> =>
+      ipcRenderer.invoke('captions-editor:delete-clean-copy', cleanCopyPath),
+    deleteAllCleanCopies: (): Promise<{ ok: boolean; deletedPaths: string[]; deletedBytes: number }> =>
+      ipcRenderer.invoke('captions-editor:delete-all-clean-copies'),
+    pruneCleanCopies: (
+      maxAgeDays: number,
+    ): Promise<{ ok: boolean; deletedPaths: string[]; deletedBytes: number }> =>
+      ipcRenderer.invoke('captions-editor:prune-clean-copies', maxAgeDays),
     onProgress: (cb: (evt: CaptionEditorProgressEvent) => void): (() => void) => {
       const handler = (
         _event: Electron.IpcRendererEvent,

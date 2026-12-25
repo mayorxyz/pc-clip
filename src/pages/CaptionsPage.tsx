@@ -13,6 +13,7 @@ import {
   Grid,
   ImagePlus,
   Italic,
+  Layers,
   Merge,
   Pause,
   Play,
@@ -54,6 +55,21 @@ import {
   saveUserBrandPresets,
   snapBrandPosition,
 } from '../captions/branding';
+import {
+  applyPositionsToAll,
+  applyStyleToAll,
+  cloneBranding,
+  cloneClip,
+  cloneTitles,
+  countCustomTargets,
+  createBulkClip,
+  createEmptyBulkBatch,
+  diffBrandingChanges,
+  getAdjacentClipId,
+  getNextReviewClipId,
+  loadBulkBatch,
+  saveBulkBatch,
+} from '../captions/bulk';
 import { ensureBundledCaptionFontsLoaded } from '../captions/fontLoader';
 import {
   BUILT_IN_CAPTION_PRESETS,
@@ -68,6 +84,8 @@ import {
   BrandCorner,
   BrandingConfig,
   BrandPreset,
+  BulkBatchState,
+  BulkCaptionClip,
   CAPTION_FONTS,
   CaptionAlignment,
   CaptionAnimation,
@@ -76,23 +94,49 @@ import {
   CaptionEditorProgressEvent,
   CaptionFontFamily,
   CaptionPreset,
+  CaptionProject,
   CaptionStyle,
   TitleAnimation,
   TitleOverlay,
 } from '../captions/types';
 import { BrandingTab } from '../components/captions/BrandingTab';
+import { BulkLibraryPickerModal } from '../components/captions/BulkLibraryPickerModal';
+import { BulkQueuePanel } from '../components/captions/BulkQueuePanel';
 import { JassubOverlay } from '../components/captions/JassubOverlay';
 import { RangeSlider } from '../components/RangeSlider';
 import Select from '../components/Select';
 import { SavedClipRecord } from '../utils/storage';
+import {
+  getClipGroupId,
+  getClipVersionKind,
+  getNextNumberedCaptionBaseName,
+} from '../utils/libraryGroups';
 import { formatShortTime } from '../utils/time';
+
+export interface CaptionExportLinkMeta {
+  groupId?: string;
+  captionProjectId?: string;
+  cleanCopyPath?: string;
+  cleanCopySizeBytes?: number;
+  cleanCopyCreatedAt?: number;
+  cleanCopyDeleted?: boolean;
+  captionPresetId?: string | null;
+  brandPresetId?: string | null;
+  versionKind?: 'captioned' | 'clean';
+  hasCaptionsOrTitles?: boolean;
+}
 
 interface CaptionsPageProps {
   clips: SavedClipRecord[];
   selectedClip: SavedClipRecord | null;
   defaultOutputDir: string;
   onSelectClip: (clip: SavedClipRecord | null) => void;
-  onClipExported: (result: CaptionEditorExportResult, sourceName: string) => Promise<void>;
+  onClipExported: (
+    result: CaptionEditorExportResult,
+    sourceName: string,
+    meta?: CaptionExportLinkMeta,
+  ) => Promise<void>;
+  onClipReplaced?: (clipId: string, result: CaptionEditorExportResult) => Promise<void>;
   onRevealPath?: (filePath: string) => Promise<void> | void;
 }
 
@@ -281,6 +325,7 @@ export function CaptionsPage({
   defaultOutputDir,
   onSelectClip,
   onClipExported,
+  onClipReplaced,
   onRevealPath,
 }: CaptionsPageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -330,6 +375,15 @@ export function CaptionsPage({
   const [fromCache, setFromCache] = useState(false);
   const [showSafeGuides, setShowSafeGuides] = useState(false);
 
+  const [linkedProject, setLinkedProject] = useState<CaptionProject | null>(null);
+  const [linkedProjectLoading, setLinkedProjectLoading] = useState(false);
+  const [captionsEnabled, setCaptionsEnabled] = useState(true);
+  const [titlesEnabled, setTitlesEnabled] = useState(true);
+  const [exportChoiceModalOpen, setExportChoiceModalOpen] = useState(false);
+  const linkedProjectHydratedRef = useRef<string | null>(null);
+  const linkedProjectSkipCachedRef = useRef<string | null>(null);
+  const linkedProjectSaveTimerRef = useRef<number | null>(null);
+
   const [dragState, setDragState] = useState<ActiveDragState | null>(null);
   const [snapGuideX, setSnapGuideX] = useState(false);
   const [snapGuideY, setSnapGuideY] = useState(false);
@@ -351,7 +405,103 @@ export function CaptionsPage({
 
   const isDesktop = Boolean(window.clipperDesktop);
 
-  // Load bundled OFL fonts via relative FontFace API and load user & brand presets
+  // Bulk mode state & refs (persisted separately so single-video mode stays unchanged)
+  const [editorMode, setEditorMode] = useState<'single' | 'bulk'>('single');
+  const [bulkBatch, setBulkBatch] = useState<BulkBatchState>(createEmptyBulkBatch);
+  const bulkBatchRef = useRef<BulkBatchState>(bulkBatch);
+  bulkBatchRef.current = bulkBatch;
+  const bulkHydratedRef = useRef(false);
+  const bulkActiveClipIdRef = useRef<string | null>(null);
+  const bulkSwitchingRef = useRef(false);
+  const bulkSaveTimerRef = useRef<number | null>(null);
+  const bulkFilesInputRef = useRef<HTMLInputElement | null>(null);
+
+  const [bulkLibraryPickerOpen, setBulkLibraryPickerOpen] = useState(false);
+  const [isBulkTranscribing, setIsBulkTranscribing] = useState(false);
+  const bulkTranscribeRunningRef = useRef(false);
+  const bulkTranscribeCancelRef = useRef(false);
+  const bulkActiveTranscribeJobIdRef = useRef<string | null>(null);
+
+  const [isBulkExporting, setIsBulkExporting] = useState(false);
+  const bulkExportCancelRef = useRef(false);
+  const bulkActiveExportJobIdRef = useRef<string | null>(null);
+  const [bulkExportProgress, setBulkExportProgress] = useState<{
+    current: number;
+    total: number;
+    fileName: string;
+    percent: number;
+  } | null>(null);
+
+  const [bulkUndo, setBulkUndo] = useState<{
+    snapshot: BulkCaptionClip[];
+    label: string;
+  } | null>(null);
+  const [pendingCustomConfirm, setPendingCustomConfirm] = useState<{
+    kind: 'positions' | 'style';
+    count: number;
+  } | null>(null);
+
+  const singleSnapshotRef = useRef<{
+    cues: CaptionCue[];
+    titles: TitleOverlay[];
+    selectedTitleId: string | null;
+    style: CaptionStyle;
+    branding: BrandingConfig;
+    videoDims: { width: number; height: number };
+    duration: number;
+    currentTime: number;
+    fromCache: boolean;
+    isSampleMode: boolean;
+  } | null>(null);
+
+  const scheduleBulkSave = useCallback((next: BulkBatchState, immediate = false) => {
+    bulkBatchRef.current = next;
+    if (bulkSaveTimerRef.current !== null) {
+      window.clearTimeout(bulkSaveTimerRef.current);
+      bulkSaveTimerRef.current = null;
+    }
+    if (immediate) {
+      void saveBulkBatch(next);
+      return;
+    }
+    bulkSaveTimerRef.current = window.setTimeout(() => {
+      bulkSaveTimerRef.current = null;
+      void saveBulkBatch(bulkBatchRef.current);
+    }, 250);
+  }, []);
+
+  const updateBulkBatch = useCallback(
+    (updater: (prev: BulkBatchState) => BulkBatchState, immediate = false) => {
+      setBulkBatch((prev) => {
+        const next = updater(prev);
+        scheduleBulkSave(next, immediate);
+        return next;
+      });
+    },
+    [scheduleBulkSave],
+  );
+
+  const markActiveBulkCustom = useCallback(
+    (flags: { positions?: boolean; style?: boolean }) => {
+      if (editorMode !== 'bulk') return;
+      const activeId = bulkActiveClipIdRef.current;
+      if (!activeId) return;
+      if (!flags.positions && !flags.style) return;
+      updateBulkBatch((prev) => ({
+        ...prev,
+        clips: prev.clips.map((c) => {
+          if (c.id !== activeId) return c;
+          const nextPos = flags.positions ? true : c.customPositions;
+          const nextStyle = flags.style ? true : c.customStyle;
+          if (nextPos === c.customPositions && nextStyle === c.customStyle) return c;
+          return { ...c, customPositions: nextPos, customStyle: nextStyle };
+        }),
+      }));
+    },
+    [editorMode, updateBulkBatch],
+  );
+
+  // Load bundled OFL fonts via relative FontFace API, presets, and saved bulk batch
   useEffect(() => {
     void ensureBundledCaptionFontsLoaded();
     void loadUserCaptionPresets().then((loaded) => {
@@ -360,10 +510,59 @@ export function CaptionsPage({
     void loadUserBrandPresets().then((loaded) => {
       setBrandPresets(loaded);
     });
+    void loadBulkBatch().then((loaded) => {
+      setBulkBatch(loaded);
+      bulkBatchRef.current = loaded;
+      bulkHydratedRef.current = true;
+    });
+    return () => {
+      if (bulkSaveTimerRef.current !== null) {
+        window.clearTimeout(bulkSaveTimerRef.current);
+        void saveBulkBatch(bulkBatchRef.current);
+      }
+    };
   }, []);
+
+  const activeBulkClip = useMemo(
+    () =>
+      editorMode === 'bulk'
+        ? bulkBatch.clips.find((c) => c.id === bulkBatch.selectedClipId) ?? null
+        : null,
+    [editorMode, bulkBatch.clips, bulkBatch.selectedClipId],
+  );
+
+  const activeLinkedProject =
+    editorMode === 'single' &&
+    !localFile &&
+    !isSampleMode &&
+    selectedClip &&
+    linkedProject?.clipId === selectedClip.id
+      ? linkedProject
+      : null;
+
+  const isCleanCopyDeleted = Boolean(
+    editorMode === 'single' &&
+      !localFile &&
+      !isSampleMode &&
+      selectedClip &&
+      (selectedClip.cleanCopyDeleted || activeLinkedProject?.cleanCopyDeleted),
+  );
+
+  const isEditingDisabled = isCleanCopyDeleted;
 
   // Resolve active video source details
   const activeSource = useMemo(() => {
+    if (editorMode === 'bulk') {
+      if (!activeBulkClip) return null;
+      return {
+        key: activeBulkClip.id,
+        filePath: activeBulkClip.filePath,
+        fileName: activeBulkClip.fileName,
+        mediaUrl: window.clipperDesktop
+          ? window.clipperDesktop.files.getMediaUrl(activeBulkClip.filePath)
+          : '',
+      };
+    }
     if (localFile) {
       return {
         key: localFile.filePath || localFile.objectUrl || localFile.fileName,
@@ -376,12 +575,26 @@ export function CaptionsPage({
       };
     }
     if (selectedClip) {
+      const preferredCleanPath =
+        !selectedClip.cleanCopyDeleted && !activeLinkedProject?.cleanCopyDeleted
+          ? activeLinkedProject?.cleanCopyPath || selectedClip.cleanCopyPath
+          : undefined;
+      if (preferredCleanPath && window.clipperDesktop) {
+        return {
+          key: `clean:${preferredCleanPath}`,
+          filePath: preferredCleanPath,
+          fileName: selectedClip.fileName,
+          mediaUrl: window.clipperDesktop.files.getMediaUrl(preferredCleanPath),
+          isCleanCopy: true,
+        };
+      }
       if (selectedClip.filePath && window.clipperDesktop) {
         return {
           key: selectedClip.filePath,
           filePath: selectedClip.filePath,
           fileName: selectedClip.fileName,
           mediaUrl: window.clipperDesktop.files.getMediaUrl(selectedClip.filePath),
+          isCleanCopy: false,
         };
       }
       if (selectedClip.blob) {
@@ -395,11 +608,12 @@ export function CaptionsPage({
           filePath: undefined,
           fileName: selectedClip.fileName,
           mediaUrl: url,
+          isCleanCopy: false,
         };
       }
     }
     return null;
-  }, [localFile, selectedClip]);
+  }, [editorMode, activeBulkClip, localFile, selectedClip, activeLinkedProject]);
 
   // Revoke object URLs on unmount
   useEffect(() => {
@@ -408,27 +622,128 @@ export function CaptionsPage({
         URL.revokeObjectURL(blobUrlRef.current);
         blobUrlRef.current = null;
       }
+      if (linkedProjectSaveTimerRef.current !== null) {
+        window.clearTimeout(linkedProjectSaveTimerRef.current);
+      }
     };
   }, []);
 
-  // Clear local override & sample mode whenever a Library clip is explicitly chosen
+  // Load linked caption project (if any) when a Library clip is explicitly chosen
   useEffect(() => {
-    if (selectedClip) {
-      setIsSampleMode(false);
-      setIsPlaying(false);
-      setCurrentTime(0);
-      setLocalFile(null);
-      setCues([]);
-      setTitles([]);
-      setSelectedTitleId(null);
-      if (selectedClip.width && selectedClip.height) {
-        setVideoDims({ width: selectedClip.width, height: selectedClip.height });
-      }
-      if (selectedClip.durationSeconds > 0) {
-        setDuration(selectedClip.durationSeconds);
-      }
+    if (!selectedClip) {
+      linkedProjectHydratedRef.current = null;
+      linkedProjectSkipCachedRef.current = null;
+      setLinkedProject(null);
+      setLinkedProjectLoading(false);
+      return;
     }
-  }, [selectedClip]);
+
+    const clipId = selectedClip.id;
+    let cancelled = false;
+    setEditorMode('single');
+    setIsSampleMode(false);
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setLocalFile(null);
+    setCues([]);
+    setTitles([]);
+    setSelectedTitleId(null);
+    setCaptionsEnabled(true);
+    setTitlesEnabled(true);
+    if (selectedClip.width && selectedClip.height) {
+      setVideoDims({ width: selectedClip.width, height: selectedClip.height });
+    }
+    if (selectedClip.durationSeconds > 0) {
+      setDuration(selectedClip.durationSeconds);
+    }
+
+    const bridge = window.clipperDesktop?.captionEditor;
+    if (!bridge || (!selectedClip.captionProjectId && !selectedClip.cleanCopyPath && !selectedClip.cleanCopyDeleted)) {
+      linkedProjectHydratedRef.current = null;
+      linkedProjectSkipCachedRef.current = null;
+      setLinkedProject(null);
+      setLinkedProjectLoading(false);
+      return;
+    }
+
+    linkedProjectSkipCachedRef.current = clipId;
+    linkedProjectHydratedRef.current = null;
+    setLinkedProjectLoading(true);
+    const projectIdToLoad = selectedClip.captionProjectId || clipId;
+    bridge
+      .loadProject(projectIdToLoad)
+      .then((proj) => {
+        if (cancelled) return;
+        if (proj) {
+          setLinkedProject({
+            ...proj,
+            cleanCopyDeleted: Boolean(proj.cleanCopyDeleted || selectedClip.cleanCopyDeleted),
+            cleanCopyPath: selectedClip.cleanCopyDeleted ? undefined : proj.cleanCopyPath,
+          });
+          setCues(proj.cues ?? []);
+          setTitles(proj.titles ?? []);
+          setSelectedTitleId(proj.titles?.[0]?.id ?? null);
+          setStyle({ ...DEFAULT_CAPTION_STYLE, ...(proj.style ?? {}) });
+          setBranding({
+            logo: { ...DEFAULT_BRANDING.logo, ...(proj.branding?.logo ?? {}) },
+            watermark: { ...DEFAULT_BRANDING.watermark, ...(proj.branding?.watermark ?? {}) },
+          });
+          setCaptionsEnabled(proj.captionsEnabled !== false);
+          setTitlesEnabled(proj.titlesEnabled !== false);
+          if (proj.width > 0 && proj.height > 0) {
+            setVideoDims({ width: proj.width, height: proj.height });
+          }
+          if (proj.durationSeconds > 0) {
+            setDuration(proj.durationSeconds);
+          }
+          setLanguage(proj.language === 'en' ? 'en' : 'auto');
+          setFromCache(Boolean(proj.fromCache));
+          setActivePresetId(proj.captionPresetId ?? 'builtin_clean');
+          setActiveBrandPresetId(proj.brandPresetId ?? null);
+          linkedProjectHydratedRef.current = clipId;
+          setBanner({
+            tone: 'info',
+            text:
+              proj.cleanCopyDeleted || selectedClip.cleanCopyDeleted
+                ? 'Clean copy was deleted. Caption editing and re-export are disabled, but you can still export .srt.'
+                : 'Loaded saved caption project from clean copy (no re-transcription needed).',
+          });
+        } else {
+          linkedProjectSkipCachedRef.current = null;
+          setLinkedProject(null);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          linkedProjectSkipCachedRef.current = null;
+          setLinkedProject(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLinkedProjectLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedClip?.id]);
+
+  // Keep cleanCopyDeleted flag synchronized if Library deletes the clean copy while clip is open
+  useEffect(() => {
+    if (!selectedClip || !linkedProject || linkedProject.clipId !== selectedClip.id) return;
+    if (selectedClip.cleanCopyDeleted && !linkedProject.cleanCopyDeleted) {
+      setLinkedProject((prev) =>
+        prev
+          ? {
+              ...prev,
+              cleanCopyDeleted: true,
+              cleanCopyPath: undefined,
+              cleanCopySizeBytes: undefined,
+            }
+          : prev,
+      );
+    }
+  }, [selectedClip?.id, selectedClip?.cleanCopyDeleted, linkedProject]);
 
   // Timer-driven playback for sample mode so animations & word timings play smoothly
   useEffect(() => {
@@ -463,8 +778,19 @@ export function CaptionsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isSampleMode, isPlaying]);
 
-  // Check for cached transcript when source or language changes
+  // Check for cached transcript when source or language changes (single mode only, skip for linked caption projects)
   useEffect(() => {
+    if (editorMode === 'bulk') return;
+    if (
+      !localFile &&
+      !isSampleMode &&
+      selectedClip &&
+      (linkedProjectLoading ||
+        linkedProjectSkipCachedRef.current === selectedClip.id ||
+        linkedProject?.clipId === selectedClip.id)
+    ) {
+      return;
+    }
     const filePath = activeSource?.filePath;
     if (!filePath || !window.clipperDesktop?.captionEditor) {
       setFromCache(false);
@@ -490,13 +816,129 @@ export function CaptionsPage({
     return () => {
       cancelled = true;
     };
-  }, [activeSource?.filePath, language]);
+  }, [
+    editorMode,
+    activeSource?.filePath,
+    language,
+    localFile,
+    isSampleMode,
+    selectedClip,
+    linkedProject?.clipId,
+    linkedProjectLoading,
+  ]);
+
+  // Debounce-save linked caption project edits while its clean copy is intact
+  useEffect(() => {
+    if (editorMode !== 'single' || localFile || isSampleMode || !selectedClip) return;
+    if (!activeLinkedProject || activeLinkedProject.cleanCopyDeleted || selectedClip.cleanCopyDeleted) return;
+    if (linkedProjectHydratedRef.current !== selectedClip.id) return;
+    const bridge = window.clipperDesktop?.captionEditor;
+    if (!bridge) return;
+
+    if (linkedProjectSaveTimerRef.current !== null) {
+      window.clearTimeout(linkedProjectSaveTimerRef.current);
+    }
+    linkedProjectSaveTimerRef.current = window.setTimeout(() => {
+      const updatedProject: CaptionProject = {
+        ...activeLinkedProject,
+        cues,
+        titles,
+        style,
+        branding,
+        captionsEnabled,
+        titlesEnabled,
+        width: videoDims.width > 0 ? videoDims.width : activeLinkedProject.width,
+        height: videoDims.height > 0 ? videoDims.height : activeLinkedProject.height,
+        durationSeconds: duration > 0 ? duration : activeLinkedProject.durationSeconds,
+        language,
+        fromCache,
+        captionPresetId: activePresetId,
+        brandPresetId: activeBrandPresetId,
+        updatedAt: Date.now(),
+      };
+      void bridge.saveProject(selectedClip.id, updatedProject).catch(() => {});
+    }, 400);
+
+    return () => {
+      if (linkedProjectSaveTimerRef.current !== null) {
+        window.clearTimeout(linkedProjectSaveTimerRef.current);
+      }
+    };
+  }, [
+    editorMode,
+    localFile,
+    isSampleMode,
+    selectedClip,
+    activeLinkedProject,
+    cues,
+    titles,
+    style,
+    branding,
+    captionsEnabled,
+    titlesEnabled,
+    videoDims.width,
+    videoDims.height,
+    duration,
+    language,
+    fromCache,
+    activePresetId,
+    activeBrandPresetId,
+  ]);
+
+  // Persist per-clip editor changes into the active bulk clip so edits survive restarts
+  useEffect(() => {
+    if (editorMode !== 'bulk' || !bulkHydratedRef.current) return;
+    const activeId = bulkActiveClipIdRef.current;
+    if (!activeId || bulkSwitchingRef.current) {
+      bulkSwitchingRef.current = false;
+      return;
+    }
+    updateBulkBatch((prev) => ({
+      ...prev,
+      clips: prev.clips.map((c) => {
+        if (c.id !== activeId) return c;
+        return {
+          ...c,
+          cues,
+          titles: cloneTitles(titles),
+          style: { ...style },
+          branding: cloneBranding(branding),
+          width: videoDims.width > 0 ? videoDims.width : c.width,
+          height: videoDims.height > 0 ? videoDims.height : c.height,
+          durationSeconds: duration > 0 ? duration : c.durationSeconds,
+          fromCache,
+        };
+      }),
+    }));
+  }, [editorMode, cues, titles, style, branding, videoDims.width, videoDims.height, duration, fromCache, updateBulkBatch]);
 
   // Subscribe to Electron progress events for transcribe & export
   useEffect(() => {
     const bridge = window.clipperDesktop?.captionEditor;
     if (!bridge) return;
     return bridge.onProgress((evt: CaptionEditorProgressEvent) => {
+      // Route bulk transcription progress directly to the transcribing clip in the list
+      if (evt.jobId === bulkActiveTranscribeJobIdRef.current) {
+        updateBulkBatch((prev) => ({
+          ...prev,
+          clips: prev.clips.map((c) => {
+            if (c.status !== 'transcribing') return c;
+            return {
+              ...c,
+              progress: evt.progress,
+              stage: evt.stage,
+            };
+          }),
+        }));
+        return;
+      }
+      // Route sequential bulk export progress to the batch progress bar
+      if (evt.jobId === bulkActiveExportJobIdRef.current) {
+        setBulkExportProgress((curr) =>
+          curr ? { ...curr, percent: evt.progress } : curr,
+        );
+        return;
+      }
       if (evt.status === 'running') {
         setActiveJob({
           jobId: evt.jobId,
@@ -508,7 +950,7 @@ export function CaptionsPage({
         setActiveJob((curr) => (curr?.jobId === evt.jobId ? null : curr));
       }
     });
-  }, []);
+  }, [updateBulkBatch]);
 
   // Single authoritative .ass generation for BOTH preview and export
   const assContent = useMemo(
@@ -521,8 +963,20 @@ export function CaptionsPage({
         videoWidth: videoDims.width,
         videoHeight: videoDims.height,
         durationSeconds: duration || 10,
+        captionsEnabled,
+        titlesEnabled,
       }),
-    [cues, titles, style, branding.watermark, videoDims.width, videoDims.height, duration],
+    [
+      cues,
+      titles,
+      style,
+      branding.watermark,
+      videoDims.width,
+      videoDims.height,
+      duration,
+      captionsEnabled,
+      titlesEnabled,
+    ],
   );
 
   const allPresets = useMemo(
@@ -581,6 +1035,11 @@ export function CaptionsPage({
   const handleLoadSample = () => {
     const sample = createSampleData();
     onSelectClip(null);
+    setLinkedProject(null);
+    linkedProjectHydratedRef.current = null;
+    linkedProjectSkipCachedRef.current = null;
+    setCaptionsEnabled(true);
+    setTitlesEnabled(true);
     setLocalFile(null);
     setFromCache(false);
     setOverlayError(null);
@@ -605,6 +1064,11 @@ export function CaptionsPage({
       if (paths.length === 0) return;
       const fp = paths[0];
       setIsSampleMode(false);
+      setLinkedProject(null);
+      linkedProjectHydratedRef.current = null;
+      linkedProjectSkipCachedRef.current = null;
+      setCaptionsEnabled(true);
+      setTitlesEnabled(true);
       setIsPlaying(false);
       setCurrentTime(0);
       onSelectClip(null);
@@ -632,6 +1096,11 @@ export function CaptionsPage({
     blobUrlRef.current = url;
     const electronPath = window.clipperDesktop?.files.getPathForFile(file);
     setIsSampleMode(false);
+    setLinkedProject(null);
+    linkedProjectHydratedRef.current = null;
+    linkedProjectSkipCachedRef.current = null;
+    setCaptionsEnabled(true);
+    setTitlesEnabled(true);
     setIsPlaying(false);
     setCurrentTime(0);
     onSelectClip(null);
@@ -789,13 +1258,34 @@ export function CaptionsPage({
     setBanner({ tone: 'ok', text: `Downloaded ${baseName}.srt.` });
   };
 
-  const handleExportVideo = async () => {
-    if (isSampleMode || !activeSource?.filePath) {
+  const resolveExistingCaptionedTarget = (): SavedClipRecord | null => {
+    if (!selectedClip) return null;
+    if (getClipVersionKind(selectedClip) === 'captioned' && selectedClip.filePath) {
+      return selectedClip;
+    }
+    const gid = getClipGroupId(selectedClip);
+    const matches = clips
+      .filter(
+        (c) =>
+          getClipGroupId(c) === gid &&
+          getClipVersionKind(c) === 'captioned' &&
+          Boolean(c.filePath) &&
+          !c.missing,
+      )
+      .sort((a, b) => (b.versionNumber ?? 1) - (a.versionNumber ?? 1) || b.createdAt - a.createdAt);
+    return matches[0] ?? null;
+  };
+
+  const runExportVideo = async (mode: 'new' | 'replace') => {
+    setExportChoiceModalOpen(false);
+    if (isSampleMode || isCleanCopyDeleted || !activeSource?.filePath) {
       setBanner({
         tone: 'error',
-        text: isSampleMode
-          ? 'Video export is disabled in sample mode. Open a real video first.'
-          : 'Video export requires a local file on disk inside the desktop app.',
+        text: isCleanCopyDeleted
+          ? 'Clean copy was deleted. Re-export is disabled, though you can still export .srt.'
+          : isSampleMode
+            ? 'Video export is disabled in sample mode. Open a real video first.'
+            : 'Video export requires a local file on disk inside the desktop app.',
       });
       return;
     }
@@ -803,11 +1293,13 @@ export function CaptionsPage({
     const hasActiveWatermark = Boolean(
       branding.watermark.enabled && branding.watermark.text.trim().length > 0,
     );
-    const hasCaptionsOrTitles = cues.length > 0 || titles.some((t) => t.text.trim().length > 0);
-    if (!hasCaptionsOrTitles && !hasActiveLogo && !hasActiveWatermark) {
+    const hasCaptionsOrTitles =
+      (captionsEnabled && cues.length > 0) ||
+      (titlesEnabled && titles.some((t) => t.text.trim().length > 0));
+    if (!hasCaptionsOrTitles && !hasActiveLogo && !hasActiveWatermark && mode !== 'replace') {
       setBanner({
         tone: 'error',
-        text: 'Add captions, a title, or branding (logo/watermark) before exporting.',
+        text: 'Turn on or add captions, a title, or branding (logo/watermark) before exporting.',
       });
       return;
     }
@@ -820,21 +1312,34 @@ export function CaptionsPage({
       return;
     }
 
+    const existingCaptionedTarget = mode === 'replace' ? resolveExistingCaptionedTarget() : null;
+    const replaceTargetPath =
+      mode === 'replace' && existingCaptionedTarget?.filePath
+        ? existingCaptionedTarget.filePath
+        : undefined;
     const jobId = `cap_exp_${Date.now()}`;
     setBanner(null);
     setActiveJob({
       jobId,
       kind: 'export',
       progress: 2,
-      stage: hasCaptionsOrTitles
-        ? 'Preparing burned caption export…'
-        : 'Preparing branded video export…',
+      stage: replaceTargetPath
+        ? 'Updating existing captioned file…'
+        : hasCaptionsOrTitles
+          ? 'Preparing burned caption export…'
+          : 'Preparing branded video export…',
     });
 
     try {
-      const outputBaseName = `${stemFromName(activeSource.fileName)}_${
-        hasCaptionsOrTitles ? 'captioned' : 'branded'
-      }`;
+      const existingFileNames = clips.map((c) => c.fileName);
+      const outputBaseName = getNextNumberedCaptionBaseName(
+        existingCaptionedTarget?.fileName ?? activeSource.fileName,
+        existingFileNames,
+        {
+          suffix: hasCaptionsOrTitles ? 'captioned' : 'branded',
+          forceNumbered: Boolean(mode === 'new' && resolveExistingCaptionedTarget()),
+        },
+      );
       const res = await bridge.exportVideo({
         jobId,
         inputPath: activeSource.filePath,
@@ -842,6 +1347,7 @@ export function CaptionsPage({
         assContent,
         outputBaseName,
         logoOverlay: hasActiveLogo ? { ...branding.logo, logoDataUrl: undefined } : undefined,
+        replaceOutputPath: replaceTargetPath,
       });
       if (res.cancelled) {
         setBanner({ tone: 'info', text: 'Export cancelled.' });
@@ -851,12 +1357,53 @@ export function CaptionsPage({
         setBanner({ tone: 'error', text: res.error || 'Caption export failed.' });
         return;
       }
-      await onClipExported(res, activeSource.fileName);
-      setBanner({
-        tone: 'ok',
-        text: `Saved ${res.fileName} and added it to Library${res.encoderUsed ? ` (${res.encoderUsed})` : ''}.`,
-        revealPath: res.outputPath,
-      });
+      if (replaceTargetPath && existingCaptionedTarget && onClipReplaced) {
+        await onClipReplaced(existingCaptionedTarget.id, res);
+        if (activeLinkedProject) {
+          const updatedProj: CaptionProject = {
+            ...activeLinkedProject,
+            cues,
+            titles,
+            style,
+            branding,
+            captionsEnabled,
+            titlesEnabled,
+            updatedAt: Date.now(),
+          };
+          await bridge.saveProject(activeLinkedProject.clipId, updatedProj).catch(() => {});
+          setLinkedProject(updatedProj);
+        }
+        setBanner({
+          tone: 'ok',
+          text: `Updated ${existingCaptionedTarget.fileName}${res.encoderUsed ? ` (${res.encoderUsed})` : ''}.`,
+          revealPath: res.outputPath ?? existingCaptionedTarget.filePath,
+        });
+      } else {
+        const linkMeta: CaptionExportLinkMeta | undefined =
+          editorMode === 'single' && !localFile && selectedClip
+            ? {
+                groupId: getClipGroupId(selectedClip),
+                captionProjectId: activeLinkedProject?.clipId ?? selectedClip.captionProjectId,
+                cleanCopyPath: activeLinkedProject?.cleanCopyPath ?? selectedClip.cleanCopyPath,
+                cleanCopySizeBytes:
+                  activeLinkedProject?.cleanCopySizeBytes ?? selectedClip.cleanCopySizeBytes,
+                cleanCopyCreatedAt:
+                  activeLinkedProject?.cleanCopyCreatedAt ?? selectedClip.cleanCopyCreatedAt,
+                cleanCopyDeleted:
+                  activeLinkedProject?.cleanCopyDeleted ?? selectedClip.cleanCopyDeleted,
+                captionPresetId: activePresetId,
+                brandPresetId: activeBrandPresetId,
+                versionKind: hasCaptionsOrTitles ? 'captioned' : 'clean',
+                hasCaptionsOrTitles,
+              }
+            : { hasCaptionsOrTitles };
+        await onClipExported(res, activeSource.fileName, linkMeta);
+        setBanner({
+          tone: 'ok',
+          text: `Saved ${res.fileName} and added it to Library${res.encoderUsed ? ` (${res.encoderUsed})` : ''}.`,
+          revealPath: res.outputPath,
+        });
+      }
     } catch (err) {
       setBanner({
         tone: 'error',
@@ -865,6 +1412,31 @@ export function CaptionsPage({
     } finally {
       setActiveJob((curr) => (curr?.jobId === jobId ? null : curr));
     }
+  };
+
+  const handleExportVideo = async () => {
+    if (isCleanCopyDeleted) {
+      setBanner({
+        tone: 'error',
+        text: 'Clean copy was deleted. Re-export is disabled, though you can still export .srt.',
+      });
+      return;
+    }
+    if (isSampleMode || !activeSource?.filePath) {
+      setBanner({
+        tone: 'error',
+        text: isSampleMode
+          ? 'Video export is disabled in sample mode. Open a real video first.'
+          : 'Video export requires a local file on disk inside the desktop app.',
+      });
+      return;
+    }
+    const existingCapTarget = resolveExistingCaptionedTarget();
+    if (existingCapTarget && !isCleanCopyDeleted) {
+      setExportChoiceModalOpen(true);
+      return;
+    }
+    await runExportVideo('new');
   };
 
   // Dragging caption, title & branding areas directly on the video stage
@@ -946,6 +1518,7 @@ export function CaptionsPage({
           ...prev,
           logo: { ...prev.logo, posX: snapped.posX, posY: snapped.posY },
         }));
+        markActiveBulkCustom({ positions: true });
         return;
       }
 
@@ -971,6 +1544,7 @@ export function CaptionsPage({
           ...prev,
           watermark: { ...prev.watermark, posX: snapped.posX, posY: snapped.posY },
         }));
+        markActiveBulkCustom({ positions: true });
         return;
       }
 
@@ -982,6 +1556,7 @@ export function CaptionsPage({
 
       if (dragState.target === 'caption') {
         setStyle((prev) => ({ ...prev, posX: sx.value, posY: sy.value }));
+        markActiveBulkCustom({ positions: true });
       } else {
         setTitles((prev) =>
           prev.map((t) =>
@@ -990,6 +1565,7 @@ export function CaptionsPage({
               : t,
           ),
         );
+        markActiveBulkCustom({ positions: true });
       }
     };
     const handleUp = () => {
@@ -1010,6 +1586,10 @@ export function CaptionsPage({
   const applyPreset = (preset: CaptionPreset) => {
     setStyle({ ...preset.style });
     setActivePresetId(preset.id);
+    markActiveBulkCustom({
+      style: true,
+      positions: preset.style.posX !== style.posX || preset.style.posY !== style.posY,
+    });
   };
 
   const confirmSavePreset = async () => {
@@ -1046,15 +1626,35 @@ export function CaptionsPage({
 
   const patchStyle = (partial: Partial<CaptionStyle>) => {
     setStyle((prev) => ({ ...prev, ...partial }));
+    const touchesPos = 'posX' in partial || 'posY' in partial;
+    const touchesStyle = Object.keys(partial).some((k) => k !== 'posX' && k !== 'posY');
+    markActiveBulkCustom({ positions: touchesPos, style: touchesStyle });
   };
 
-  // Brand preset actions
+  // Brand preset & edit actions
+  const handleBrandingChange = (next: BrandingConfig) => {
+    const diff = diffBrandingChanges(brandingRef.current, next);
+    setBranding(next);
+    if (diff.positionsChanged || diff.styleChanged) {
+      markActiveBulkCustom({
+        positions: diff.positionsChanged,
+        style: diff.styleChanged,
+      });
+    }
+  };
+
   const applyBrandPreset = (preset: BrandPreset) => {
-    setBranding({
+    const next: BrandingConfig = {
       logo: { ...preset.branding.logo },
       watermark: { ...preset.branding.watermark },
-    });
+    };
+    const diff = diffBrandingChanges(brandingRef.current, next);
+    setBranding(next);
     setActiveBrandPresetId(preset.id);
+    markActiveBulkCustom({
+      positions: diff.positionsChanged,
+      style: diff.styleChanged,
+    });
   };
 
   const handleSaveBrandPreset = async (name: string) => {
@@ -1202,6 +1802,9 @@ export function CaptionsPage({
     setTitles((prev) =>
       prev.map((t) => (t.id === id ? { ...t, style: { ...t.style, ...patch } } : t)),
     );
+    const touchesPos = 'posX' in patch || 'posY' in patch;
+    const touchesStyle = Object.keys(patch).some((k) => k !== 'posX' && k !== 'posY');
+    markActiveBulkCustom({ positions: touchesPos, style: touchesStyle });
   };
 
   const deleteTitle = (id: string) => {
@@ -1212,6 +1815,685 @@ export function CaptionsPage({
       }
       return next;
     });
+  };
+
+  // ==================== BULK MODE ACTIONS ====================
+  const loadClipIntoEditor = useCallback((clip: BulkCaptionClip | null) => {
+    bulkSwitchingRef.current = true;
+    bulkActiveClipIdRef.current = clip?.id ?? null;
+    setIsPlaying(false);
+    setCurrentTime(0);
+    setOverlayError(null);
+    if (!clip) {
+      setCues([]);
+      setTitles([]);
+      setSelectedTitleId(null);
+      setFromCache(false);
+      return;
+    }
+    setCues(clip.cues);
+    setTitles(cloneTitles(clip.titles));
+    setSelectedTitleId(clip.titles[0]?.id ?? null);
+    setStyle({ ...clip.style });
+    setBranding(cloneBranding(clip.branding));
+    setVideoDims({
+      width: clip.width > 0 ? clip.width : 1920,
+      height: clip.height > 0 ? clip.height : 1080,
+    });
+    setDuration(clip.durationSeconds > 0 ? clip.durationSeconds : 0);
+    setFromCache(Boolean(clip.fromCache));
+  }, []);
+
+  const flushEditorToBulkClip = useCallback((): BulkBatchState => {
+    const prev = bulkBatchRef.current;
+    const activeId = bulkActiveClipIdRef.current;
+    if (!activeId) return prev;
+    const next: BulkBatchState = {
+      ...prev,
+      clips: prev.clips.map((c) => {
+        if (c.id !== activeId) return c;
+        return {
+          ...c,
+          cues,
+          titles: cloneTitles(titles),
+          style: { ...style },
+          branding: cloneBranding(branding),
+          width: videoDims.width > 0 ? videoDims.width : c.width,
+          height: videoDims.height > 0 ? videoDims.height : c.height,
+          durationSeconds: duration > 0 ? duration : c.durationSeconds,
+          fromCache,
+        };
+      }),
+    };
+    setBulkBatch(next);
+    scheduleBulkSave(next, true);
+    return next;
+  }, [cues, titles, style, branding, videoDims.width, videoDims.height, duration, fromCache, scheduleBulkSave]);
+
+  const switchEditorMode = (nextMode: 'single' | 'bulk') => {
+    if (nextMode === editorMode) return;
+    setBanner(null);
+    setPendingCustomConfirm(null);
+    if (nextMode === 'bulk') {
+      singleSnapshotRef.current = {
+        cues,
+        titles: cloneTitles(titles),
+        selectedTitleId,
+        style: { ...style },
+        branding: cloneBranding(branding),
+        videoDims: { ...videoDims },
+        duration,
+        currentTime,
+        fromCache,
+        isSampleMode,
+      };
+      setIsSampleMode(false);
+      setIsPlaying(false);
+      setEditorMode('bulk');
+      const batch = bulkBatchRef.current;
+      const target =
+        batch.clips.find((c) => c.id === batch.selectedClipId) ?? batch.clips[0] ?? null;
+      if (target && batch.selectedClipId !== target.id) {
+        updateBulkBatch((prev) => ({ ...prev, selectedClipId: target.id }), true);
+      }
+      loadClipIntoEditor(target);
+      return;
+    }
+
+    // Leaving bulk mode: persist current edits without stopping background transcription
+    flushEditorToBulkClip();
+    bulkActiveClipIdRef.current = null;
+    setEditorMode('single');
+    const snap = singleSnapshotRef.current;
+    if (snap) {
+      setCues(snap.cues);
+      setTitles(cloneTitles(snap.titles));
+      setSelectedTitleId(snap.selectedTitleId);
+      setStyle({ ...snap.style });
+      setBranding(cloneBranding(snap.branding));
+      setVideoDims(snap.videoDims);
+      setDuration(snap.duration);
+      setCurrentTime(snap.currentTime);
+      setFromCache(snap.fromCache);
+      setIsSampleMode(snap.isSampleMode);
+    }
+  };
+
+  const selectBulkClip = useCallback(
+    (clipId: string) => {
+      const flushed = flushEditorToBulkClip();
+      const target = flushed.clips.find((c) => c.id === clipId) ?? null;
+      if (!target) return;
+      updateBulkBatch((prev) => ({ ...prev, selectedClipId: clipId }), true);
+      loadClipIntoEditor(target);
+    },
+    [flushEditorToBulkClip, updateBulkBatch, loadClipIntoEditor],
+  );
+
+  const resolveBulkDefaults = () => {
+    const batch = bulkBatchRef.current;
+    const capPreset = batch.defaultCaptionPresetId
+      ? allPresets.find((p) => p.id === batch.defaultCaptionPresetId)
+      : null;
+    const brPreset = batch.defaultBrandPresetId
+      ? brandPresets.find((p) => p.id === batch.defaultBrandPresetId)
+      : null;
+    return {
+      defaultStyle: capPreset ? { ...capPreset.style } : { ...DEFAULT_CAPTION_STYLE },
+      defaultBranding: brPreset ? cloneBranding(brPreset.branding) : cloneBranding(DEFAULT_BRANDING),
+    };
+  };
+
+  const appendBulkVideoEntries = async (
+    entries: Array<{
+      filePath: string;
+      fileName: string;
+      width?: number;
+      height?: number;
+      durationSeconds?: number;
+    }>,
+  ) => {
+    if (entries.length === 0) return;
+    const { defaultStyle, defaultBranding } = resolveBulkDefaults();
+    const existing = new Set(bulkBatchRef.current.clips.map((c) => c.filePath));
+    const added: BulkCaptionClip[] = [];
+    for (const item of entries) {
+      if (!item.filePath || existing.has(item.filePath)) continue;
+      existing.add(item.filePath);
+      added.push(
+        createBulkClip({
+          filePath: item.filePath,
+          fileName: item.fileName,
+          width: item.width,
+          height: item.height,
+          durationSeconds: item.durationSeconds,
+          style: defaultStyle,
+          branding: defaultBranding,
+        }),
+      );
+    }
+    if (added.length === 0) {
+      setBanner({ tone: 'info', text: 'All selected videos are already in the batch.' });
+      return;
+    }
+
+    const hadSelected = Boolean(bulkBatchRef.current.selectedClipId);
+    const nextSelectedId = hadSelected ? bulkBatchRef.current.selectedClipId : added[0].id;
+    updateBulkBatch(
+      (prev) => ({
+        ...prev,
+        selectedClipId: nextSelectedId,
+        clips: [...prev.clips, ...added],
+      }),
+      true,
+    );
+    if (!hadSelected) {
+      loadClipIntoEditor(added[0]);
+    }
+    setBanner({
+      tone: 'ok',
+      text: `Added ${added.length} ${added.length === 1 ? 'video' : 'videos'} to bulk batch.`,
+    });
+  };
+
+  const handleBulkAddFromLibrary = async (selected: SavedClipRecord[]) => {
+    setBulkLibraryPickerOpen(false);
+    await appendBulkVideoEntries(
+      selected
+        .filter((c) => Boolean(c.filePath))
+        .map((c) => ({
+          filePath: c.filePath!,
+          fileName: c.fileName,
+          width: c.width,
+          height: c.height,
+          durationSeconds: c.durationSeconds,
+        })),
+    );
+  };
+
+  const handleBulkAddFiles = async () => {
+    const bridge = window.clipperDesktop;
+    if (bridge) {
+      const paths = await bridge.dialogs.openFiles();
+      await appendBulkVideoEntries(
+        paths.map((fp) => ({ filePath: fp, fileName: basenameFromPath(fp) })),
+      );
+      return;
+    }
+    bulkFilesInputRef.current?.click();
+  };
+
+  const handleBulkFilesInputChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    if (files.length === 0) return;
+    const entries = files
+      .map((f) => ({
+        filePath: window.clipperDesktop?.files.getPathForFile(f) || f.name,
+        fileName: f.name,
+      }));
+    await appendBulkVideoEntries(entries);
+  };
+
+  const handleBulkAddFolder = async () => {
+    const bridge = window.clipperDesktop;
+    if (!bridge) {
+      setBanner({
+        tone: 'error',
+        text: 'Adding a folder requires the desktop app. Use "Add files" or "From Library".',
+      });
+      return;
+    }
+    const folder = await bridge.dialogs.openFolder();
+    if (!folder) return;
+    const scanned = await bridge.files.scanFolder(folder, false);
+    if (scanned.length === 0) {
+      setBanner({ tone: 'info', text: 'No video files found in that folder.' });
+      return;
+    }
+    await appendBulkVideoEntries(
+      scanned.map((s) => ({ filePath: s.filePath, fileName: s.fileName })),
+    );
+  };
+
+  const handleBulkRemoveClip = async (clipId: string) => {
+    if (
+      bulkActiveTranscribeJobIdRef.current &&
+      bulkBatchRef.current.clips.find((c) => c.id === clipId)?.status === 'transcribing'
+    ) {
+      await window.clipperDesktop?.captionEditor?.cancel(bulkActiveTranscribeJobIdRef.current);
+    }
+    const prevClips = bulkBatchRef.current.clips;
+    const remaining = prevClips.filter((c) => c.id !== clipId);
+    const removingActive = bulkBatchRef.current.selectedClipId === clipId;
+    const nextSelected = removingActive ? remaining[0]?.id ?? null : bulkBatchRef.current.selectedClipId;
+    updateBulkBatch(
+      (prev) => ({
+        ...prev,
+        selectedClipId: nextSelected,
+        clips: prev.clips.filter((c) => c.id !== clipId),
+      }),
+      true,
+    );
+    if (removingActive) {
+      loadClipIntoEditor(remaining[0] ?? null);
+    }
+  };
+
+  const handleBulkRetryClip = (clipId: string) => {
+    updateBulkBatch(
+      (prev) => ({
+        ...prev,
+        clips: prev.clips.map((c) =>
+          c.id === clipId
+            ? { ...c, status: 'waiting', progress: 0, stage: undefined, error: undefined }
+            : c,
+        ),
+      }),
+      true,
+    );
+  };
+
+  const runBulkTranscribeQueue = async () => {
+    const bridge = window.clipperDesktop?.captionEditor;
+    if (!bridge) {
+      setBanner({
+        tone: 'error',
+        text: 'Offline Whisper transcription runs in the desktop app.',
+      });
+      return;
+    }
+    if (bulkTranscribeRunningRef.current) return;
+
+    bulkTranscribeRunningRef.current = true;
+    bulkTranscribeCancelRef.current = false;
+    setIsBulkTranscribing(true);
+    setBanner(null);
+
+    try {
+      while (!bulkTranscribeCancelRef.current) {
+        const nextClip = bulkBatchRef.current.clips.find((c) => c.status === 'waiting');
+        if (!nextClip) break;
+
+        const jobId = `cap_bulk_tr_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+        bulkActiveTranscribeJobIdRef.current = jobId;
+
+        updateBulkBatch(
+          (prev) => ({
+            ...prev,
+            clips: prev.clips.map((c) =>
+              c.id === nextClip.id
+                ? { ...c, status: 'transcribing', progress: 2, stage: 'Starting…', error: undefined }
+                : c,
+            ),
+          }),
+          true,
+        );
+
+        try {
+          const res = await bridge.transcribe({
+            jobId,
+            filePath: nextClip.filePath,
+            language: bulkBatchRef.current.language,
+          });
+
+          if (res.cancelled || bulkTranscribeCancelRef.current) {
+            updateBulkBatch(
+              (prev) => ({
+                ...prev,
+                clips: prev.clips.map((c) =>
+                  c.id === nextClip.id
+                    ? { ...c, status: 'waiting', progress: 0, stage: undefined }
+                    : c,
+                ),
+              }),
+              true,
+            );
+            break;
+          }
+
+          if (!res.ok) {
+            updateBulkBatch(
+              (prev) => ({
+                ...prev,
+                clips: prev.clips.map((c) =>
+                  c.id === nextClip.id
+                    ? {
+                        ...c,
+                        status: 'failed',
+                        progress: 0,
+                        stage: undefined,
+                        error: res.error || 'Transcription failed.',
+                      }
+                    : c,
+                ),
+              }),
+              true,
+            );
+            continue;
+          }
+
+          updateBulkBatch(
+            (prev) => ({
+              ...prev,
+              clips: prev.clips.map((c) =>
+                c.id === nextClip.id
+                  ? {
+                      ...c,
+                      status: 'ready',
+                      progress: 100,
+                      stage: undefined,
+                      error: undefined,
+                      cues: res.cues,
+                      fromCache: Boolean(res.fromCache),
+                    }
+                  : c,
+              ),
+            }),
+            true,
+          );
+
+          // If user happens to be viewing this exact clip, update live editor cues immediately
+          if (bulkActiveClipIdRef.current === nextClip.id) {
+            setCues(res.cues);
+            setFromCache(Boolean(res.fromCache));
+          }
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Transcription failed.';
+          updateBulkBatch(
+            (prev) => ({
+              ...prev,
+              clips: prev.clips.map((c) =>
+                c.id === nextClip.id
+                  ? { ...c, status: 'failed', progress: 0, stage: undefined, error: msg }
+                  : c,
+              ),
+            }),
+            true,
+          );
+        } finally {
+          bulkActiveTranscribeJobIdRef.current = null;
+        }
+      }
+    } finally {
+      bulkTranscribeRunningRef.current = false;
+      bulkActiveTranscribeJobIdRef.current = null;
+      setIsBulkTranscribing(false);
+    }
+  };
+
+  const handleCancelBulkTranscribe = async () => {
+    bulkTranscribeCancelRef.current = true;
+    if (bulkActiveTranscribeJobIdRef.current) {
+      await window.clipperDesktop?.captionEditor?.cancel(bulkActiveTranscribeJobIdRef.current);
+    }
+  };
+
+  const handleBulkPrevious = () => {
+    const prevId = getAdjacentClipId(bulkBatchRef.current.clips, bulkBatchRef.current.selectedClipId, -1);
+    if (prevId) selectBulkClip(prevId);
+  };
+
+  const handleBulkNext = () => {
+    const nextId = getAdjacentClipId(bulkBatchRef.current.clips, bulkBatchRef.current.selectedClipId, 1);
+    if (nextId) selectBulkClip(nextId);
+  };
+
+  const handleBulkApproveAndNext = () => {
+    const activeId = bulkBatchRef.current.selectedClipId;
+    if (!activeId) return;
+    const flushed = flushEditorToBulkClip();
+    const updatedClips = flushed.clips.map((c) =>
+      c.id === activeId ? { ...c, status: 'approved' as const } : c,
+    );
+    const nextId = getNextReviewClipId(updatedClips, activeId);
+    const nextBatch: BulkBatchState = {
+      ...flushed,
+      selectedClipId: nextId ?? activeId,
+      clips: updatedClips,
+    };
+    setBulkBatch(nextBatch);
+    scheduleBulkSave(nextBatch, true);
+
+    if (nextId && nextId !== activeId) {
+      const nextClip = updatedClips.find((c) => c.id === nextId) ?? null;
+      loadClipIntoEditor(nextClip);
+    } else {
+      const approvedCount = updatedClips.filter((c) => c.status === 'approved').length;
+      setBanner({
+        tone: 'ok',
+        text: `Approved (${approvedCount} of ${updatedClips.length} approved).`,
+      });
+    }
+  };
+
+  const executeApplyToAll = (kind: 'positions' | 'style', includeCustom: boolean) => {
+    const flushed = flushEditorToBulkClip();
+    const activeId = flushed.selectedClipId;
+    if (!activeId) return;
+    const res =
+      kind === 'positions'
+        ? applyPositionsToAll(flushed.clips, activeId, includeCustom)
+        : applyStyleToAll(flushed.clips, activeId, includeCustom);
+
+    setBulkUndo({
+      snapshot: res.snapshot,
+      label: kind === 'positions' ? 'Apply positions to all' : 'Apply style to all',
+    });
+    const nextBatch: BulkBatchState = {
+      ...flushed,
+      clips: res.nextClips,
+    };
+    setBulkBatch(nextBatch);
+    scheduleBulkSave(nextBatch, true);
+    setPendingCustomConfirm(null);
+
+    const skippedText = res.skippedCount > 0 ? ` (skipped ${res.skippedCount} custom)` : '';
+    setBanner({
+      tone: 'ok',
+      text: `Applied ${kind === 'positions' ? 'positions' : 'style'} to ${res.updatedCount} ${
+        res.updatedCount === 1 ? 'clip' : 'clips'
+      }${skippedText}.`,
+    });
+  };
+
+  const requestApplyToAll = (kind: 'positions' | 'style') => {
+    const flushed = flushEditorToBulkClip();
+    const activeId = flushed.selectedClipId;
+    if (!activeId || flushed.clips.length < 2) return;
+    const customCount = countCustomTargets(flushed.clips, activeId, kind);
+    if (customCount > 0) {
+      setPendingCustomConfirm({ kind, count: customCount });
+      return;
+    }
+    executeApplyToAll(kind, false);
+  };
+
+  const handleResolveCustomConfirm = (action: 'skip' | 'overwrite' | 'cancel') => {
+    if (!pendingCustomConfirm) return;
+    const { kind } = pendingCustomConfirm;
+    setPendingCustomConfirm(null);
+    if (action === 'cancel') return;
+    executeApplyToAll(kind, action === 'overwrite');
+  };
+
+  const handleUndoBulkApply = () => {
+    if (!bulkUndo) return;
+    const restoredClips = bulkUndo.snapshot.map(cloneClip);
+    const activeId = bulkBatchRef.current.selectedClipId;
+    const nextBatch: BulkBatchState = {
+      ...bulkBatchRef.current,
+      clips: restoredClips,
+    };
+    setBulkBatch(nextBatch);
+    scheduleBulkSave(nextBatch, true);
+    const activeClip = activeId ? restoredClips.find((c) => c.id === activeId) ?? null : null;
+    if (activeClip) {
+      loadClipIntoEditor(activeClip);
+    }
+    setBanner({ tone: 'info', text: `Undid: ${bulkUndo.label}.` });
+    setBulkUndo(null);
+  };
+
+  const handleBulkExportApproved = async () => {
+    const bridge = window.clipperDesktop?.captionEditor;
+    if (!bridge) {
+      setBanner({
+        tone: 'error',
+        text: 'Sequential FFmpeg export runs in the desktop app.',
+      });
+      return;
+    }
+    const flushed = flushEditorToBulkClip();
+    const approved = flushed.clips.filter((c) => c.status === 'approved');
+    if (approved.length === 0) {
+      setBanner({ tone: 'error', text: 'Approve at least one clip before exporting.' });
+      return;
+    }
+
+    bulkExportCancelRef.current = false;
+    setIsBulkExporting(true);
+    setBanner(null);
+
+    let exportedCount = 0;
+    let failedCount = 0;
+
+    try {
+      for (let i = 0; i < approved.length; i++) {
+        if (bulkExportCancelRef.current) break;
+        const clip = approved[i];
+        const jobId = `cap_bulk_exp_${Date.now()}_${i}`;
+        bulkActiveExportJobIdRef.current = jobId;
+        setBulkExportProgress({
+          current: i + 1,
+          total: approved.length,
+          fileName: clip.fileName,
+          percent: 2,
+        });
+
+        let w = clip.width;
+        let h = clip.height;
+        let dur = clip.durationSeconds;
+        if ((w <= 0 || h <= 0 || dur <= 0) && window.clipperDesktop?.ffmpeg?.probe) {
+          try {
+            const probed = await window.clipperDesktop.ffmpeg.probe(clip.filePath);
+            if (probed.width > 0 && probed.height > 0) {
+              w = probed.width;
+              h = probed.height;
+            }
+            if (probed.duration > 0) {
+              dur = probed.duration;
+            }
+          } catch {
+            // Fall back to defaults below
+          }
+        }
+        w = w > 0 ? w : 1920;
+        h = h > 0 ? h : 1080;
+        dur = dur > 0 ? dur : 10;
+
+        const hasCaptionsOrTitles =
+          clip.cues.length > 0 || clip.titles.some((t) => t.text.trim().length > 0);
+        const hasActiveLogo = Boolean(clip.branding.logo.enabled && clip.branding.logo.logoPath);
+        const hasActiveWatermark = Boolean(
+          clip.branding.watermark.enabled && clip.branding.watermark.text.trim().length > 0,
+        );
+        if (!hasCaptionsOrTitles && !hasActiveLogo && !hasActiveWatermark) {
+          failedCount += 1;
+          updateBulkBatch(
+            (prev) => ({
+              ...prev,
+              clips: prev.clips.map((c) =>
+                c.id === clip.id
+                  ? { ...c, exportError: 'No captions, titles, or branding to export.' }
+                  : c,
+              ),
+            }),
+            true,
+          );
+          continue;
+        }
+
+        const assForClip = generateAssScript({
+          cues: clip.cues,
+          titles: clip.titles,
+          style: clip.style,
+          watermark: clip.branding.watermark,
+          videoWidth: w,
+          videoHeight: h,
+          durationSeconds: dur,
+        });
+
+        const outputBaseName = `${stemFromName(clip.fileName)}_${
+          hasCaptionsOrTitles ? 'captioned' : 'branded'
+        }`;
+
+        const res = await bridge.exportVideo({
+          jobId,
+          inputPath: clip.filePath,
+          outputDir: defaultOutputDir,
+          assContent: assForClip,
+          outputBaseName,
+          logoOverlay: hasActiveLogo ? { ...clip.branding.logo, logoDataUrl: undefined } : undefined,
+        });
+
+        if (res.cancelled || bulkExportCancelRef.current) {
+          break;
+        }
+
+        if (res.ok) {
+          exportedCount += 1;
+          await onClipExported(res, clip.fileName);
+          updateBulkBatch(
+            (prev) => ({
+              ...prev,
+              clips: prev.clips.map((c) =>
+                c.id === clip.id
+                  ? { ...c, exportedPath: res.outputPath, exportError: undefined, width: w, height: h, durationSeconds: dur }
+                  : c,
+              ),
+            }),
+            true,
+          );
+        } else {
+          failedCount += 1;
+          updateBulkBatch(
+            (prev) => ({
+              ...prev,
+              clips: prev.clips.map((c) =>
+                c.id === clip.id ? { ...c, exportError: res.error || 'Export failed.' } : c,
+              ),
+            }),
+            true,
+          );
+        }
+      }
+
+      if (bulkExportCancelRef.current) {
+        setBanner({
+          tone: 'info',
+          text: `Batch export cancelled. Exported ${exportedCount} of ${approved.length} approved clips.`,
+        });
+      } else {
+        setBanner({
+          tone: failedCount > 0 && exportedCount === 0 ? 'error' : 'ok',
+          text: `Exported ${exportedCount} of ${approved.length} approved ${
+            approved.length === 1 ? 'clip' : 'clips'
+          }${failedCount > 0 ? ` (${failedCount} failed)` : ''}.`,
+        });
+      }
+    } finally {
+      bulkActiveExportJobIdRef.current = null;
+      setBulkExportProgress(null);
+      setIsBulkExporting(false);
+    }
+  };
+
+  const handleCancelBulkExport = async () => {
+    bulkExportCancelRef.current = true;
+    if (bulkActiveExportJobIdRef.current) {
+      await window.clipperDesktop?.captionEditor?.cancel(bulkActiveExportJobIdRef.current);
+    }
   };
 
   const lastCaptionBoundsRef = useRef<ReturnType<typeof estimateTextOverlayBoundsPercent> | null>(null);
@@ -1299,19 +2581,76 @@ export function CaptionsPage({
         className="hidden"
         onChange={handleImportSrtFileChange}
       />
+      <input
+        ref={bulkFilesInputRef}
+        type="file"
+        accept="video/*"
+        multiple
+        className="hidden"
+        onChange={handleBulkFilesInputChange}
+      />
+
+      {bulkLibraryPickerOpen && (
+        <BulkLibraryPickerModal
+          clips={clips}
+          existingPaths={new Set(bulkBatch.clips.map((c) => c.filePath))}
+          onAdd={handleBulkAddFromLibrary}
+          onClose={() => setBulkLibraryPickerOpen(false)}
+        />
+      )}
 
       {/* Header & Top Action Bar */}
       <div className="flex flex-col gap-4 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)] lg:flex-row lg:items-center lg:justify-between">
-        <div className="min-w-0">
-          <p className="text-xs font-medium text-[var(--text-muted)]">Offline subtitle studio</p>
-          <h1 className="font-display mt-0.5 text-2xl font-bold text-[var(--text-primary)]">
-            Captions
-          </h1>
+        <div className="flex flex-wrap items-center gap-4 min-w-0">
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-[var(--text-muted)]">Offline subtitle studio</p>
+            <h1 className="font-display mt-0.5 text-2xl font-bold text-[var(--text-primary)]">
+              Captions
+            </h1>
+          </div>
+
+          <div
+            role="tablist"
+            aria-label="Captions mode"
+            className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={editorMode === 'single'}
+              onClick={() => switchEditorMode('single')}
+              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                editorMode === 'single'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Subtitles className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Single</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={editorMode === 'bulk'}
+              onClick={() => switchEditorMode('bulk')}
+              className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-colors ${
+                editorMode === 'bulk'
+                  ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Bulk</span>
+              {bulkBatch.clips.length > 0 && (
+                <span className="font-mono-tabular opacity-80">({bulkBatch.clips.length})</span>
+              )}
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Clip Picker */}
-          {clips.length > 0 && (
+          {/* Clip Picker (Single mode only) */}
+          {editorMode === 'single' && clips.length > 0 && (
             <Select
               value={selectedClip?.id ?? ''}
               aria-label="Choose clip from Library"
@@ -1332,32 +2671,43 @@ export function CaptionsPage({
             </Select>
           )}
 
-          <button
-            type="button"
-            onClick={handleOpenLocalVideo}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-          >
-            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Open video</span>
-          </button>
+          {editorMode === 'single' && (
+            <>
+              <button
+                type="button"
+                onClick={handleOpenLocalVideo}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+              >
+                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Open video</span>
+              </button>
 
-          <button
-            type="button"
-            disabled={Boolean(activeJob)}
-            onClick={handleLoadSample}
-            className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors disabled:opacity-45 ${
-              isSampleMode
-                ? 'border-[#F26B35] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
-            }`}
-          >
-            <Sparkles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
-            <span>Load sample</span>
-          </button>
+              <button
+                type="button"
+                disabled={Boolean(activeJob)}
+                onClick={handleLoadSample}
+                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors disabled:opacity-45 ${
+                  isSampleMode
+                    ? 'border-[#F26B35] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
+                }`}
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                <span>Load sample</span>
+              </button>
+            </>
+          )}
 
           <Select
-            value={language}
-            onChange={(e) => setLanguage(e.target.value as 'auto' | 'en')}
+            value={editorMode === 'bulk' ? bulkBatch.language : language}
+            onChange={(e) => {
+              const lang = e.target.value as 'auto' | 'en';
+              if (editorMode === 'bulk') {
+                updateBulkBatch((prev) => ({ ...prev, language: lang }), true);
+              } else {
+                setLanguage(lang);
+              }
+            }}
             aria-label="Transcription language"
             className="min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
           >
@@ -1365,32 +2715,39 @@ export function CaptionsPage({
             <option value="en">English</option>
           </Select>
 
-          <button
-            type="button"
-            disabled={!activeSource || isSampleMode || Boolean(activeJob)}
-            onClick={() => handleTranscribe(false)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)] disabled:opacity-45"
-          >
-            <Subtitles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
-            <span>{fromCache ? 'Load cached' : 'Transcribe'}</span>
-          </button>
+          {editorMode === 'single' && (
+            <>
+              <button
+                type="button"
+                disabled={!activeSource || isSampleMode || isEditingDisabled || Boolean(activeJob)}
+                onClick={() => handleTranscribe(false)}
+                title={isCleanCopyDeleted ? 'Disabled because the clean copy was deleted' : undefined}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)] disabled:opacity-45"
+              >
+                <Subtitles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                <span>{fromCache ? 'Load cached' : 'Transcribe'}</span>
+              </button>
 
-          {fromCache && (
-            <button
-              type="button"
-              disabled={Boolean(activeJob)}
-              onClick={() => handleTranscribe(true)}
-              title="Re-run whisper transcription"
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-45"
-            >
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+              {fromCache && (
+                <button
+                  type="button"
+                  disabled={Boolean(activeJob) || isEditingDisabled}
+                  onClick={() => handleTranscribe(true)}
+                  title="Re-run whisper transcription"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-45"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </>
           )}
 
           <button
             type="button"
+            disabled={isEditingDisabled}
             onClick={handleImportSrt}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+            title={isCleanCopyDeleted ? 'Disabled because the clean copy was deleted' : undefined}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Import .srt</span>
@@ -1406,18 +2763,69 @@ export function CaptionsPage({
             <span>Export .srt</span>
           </button>
 
-          <button
-            type="button"
-            disabled={!activeSource || isSampleMode || Boolean(activeJob)}
-            onClick={handleExportVideo}
-            title={isSampleMode ? 'Video export is disabled in sample mode' : undefined}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
-          >
-            <Film className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
-            <span>Export video</span>
-          </button>
+          {editorMode === 'single' && (
+            <button
+              type="button"
+              disabled={!activeSource || isSampleMode || isCleanCopyDeleted || Boolean(activeJob)}
+              onClick={handleExportVideo}
+              title={
+                isCleanCopyDeleted
+                  ? 'Re-export is disabled because the clean copy was deleted'
+                  : isSampleMode
+                    ? 'Video export is disabled in sample mode'
+                    : undefined
+              }
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
+            >
+              <Film className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+              <span>Export video</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* Bulk Mode Queue & Batch Controls */}
+      {editorMode === 'bulk' && (
+        <BulkQueuePanel
+          clips={bulkBatch.clips}
+          selectedClipId={bulkBatch.selectedClipId}
+          captionPresets={allPresets}
+          brandPresets={brandPresets}
+          defaultCaptionPresetId={bulkBatch.defaultCaptionPresetId}
+          defaultBrandPresetId={bulkBatch.defaultBrandPresetId}
+          isTranscribingQueue={isBulkTranscribing}
+          isExportingBatch={isBulkExporting}
+          exportProgress={bulkExportProgress}
+          hasUndoApply={Boolean(bulkUndo)}
+          undoLabel={bulkUndo?.label ?? null}
+          canReveal={isDesktop}
+          pendingCustomConfirm={pendingCustomConfirm}
+          onSelectClip={selectBulkClip}
+          onRemoveClip={handleBulkRemoveClip}
+          onRetryClip={handleBulkRetryClip}
+          onOpenLibraryPicker={() => setBulkLibraryPickerOpen(true)}
+          onAddFiles={handleBulkAddFiles}
+          onAddFolder={handleBulkAddFolder}
+          onChangeDefaultCaptionPreset={(id) =>
+            updateBulkBatch((prev) => ({ ...prev, defaultCaptionPresetId: id }), true)
+          }
+          onChangeDefaultBrandPreset={(id) =>
+            updateBulkBatch((prev) => ({ ...prev, defaultBrandPresetId: id }), true)
+          }
+          onStartTranscribeQueue={runBulkTranscribeQueue}
+          onCancelTranscribeQueue={handleCancelBulkTranscribe}
+          onPrevious={handleBulkPrevious}
+          onNext={handleBulkNext}
+          onApproveAndNext={handleBulkApproveAndNext}
+          onApplyPositionsToAll={() => requestApplyToAll('positions')}
+          onApplyStyleToAll={() => requestApplyToAll('style')}
+          onResolveCustomConfirm={handleResolveCustomConfirm}
+          onUndoApply={handleUndoBulkApply}
+          onExportApproved={handleBulkExportApproved}
+          onCancelExportBatch={handleCancelBulkExport}
+          onRevealPath={onRevealPath}
+        />
+      )}
 
       {/* Live Job Progress */}
       {activeJob && (
@@ -1485,6 +2893,28 @@ export function CaptionsPage({
         </div>
       )}
 
+      {/* Clean copy deleted explanation banner */}
+      {isCleanCopyDeleted && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-err-text)]/25 bg-[var(--status-err-bg)] px-4 py-3 text-xs font-medium text-[var(--status-err-deep)]"
+        >
+          <span>
+            The clean copy for this clip was deleted, so caption editing and video re-export are
+            disabled. Your captioned video is untouched, and you can still export <strong>.srt</strong>.
+          </span>
+          <button
+            type="button"
+            disabled={cues.length === 0}
+            onClick={handleExportSrt}
+            className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--status-err-text)]/30 bg-[var(--bg-card)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Export .srt</span>
+          </button>
+        </div>
+      )}
+
       {/* Main Editor Workspace: Video Stage + Right Inspector */}
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         {/* Left: Video Player + Live JASSUB Overlay */}
@@ -1495,37 +2925,41 @@ export function CaptionsPage({
                 <Subtitles className="h-6 w-6" aria-hidden="true" />
               </div>
               <h2 className="font-display mt-4 text-lg font-bold text-[var(--text-primary)]">
-                Choose a clip to caption
+                {editorMode === 'bulk' ? 'No bulk clip selected' : 'Choose a clip to caption'}
               </h2>
               <p className="mt-1.5 max-w-md text-sm text-[var(--text-secondary)]">
-                Open a video file from your computer, or click &ldquo;Add captions&rdquo; on any clip in Library.
+                {editorMode === 'bulk'
+                  ? 'Add videos from Library, files, or a folder above, then select any clip in the list to preview and edit.'
+                  : 'Open a video file from your computer, or click “Add captions” on any clip in Library.'}
               </p>
-              <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleOpenLocalVideo}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
-                >
-                  <FolderOpen className="h-4 w-4" aria-hidden="true" />
-                  <span>Open video</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleLoadSample}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                >
-                  <Sparkles className="h-4 w-4 text-[#F26B35]" aria-hidden="true" />
-                  <span>Load sample</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleImportSrt}
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                >
-                  <Upload className="h-4 w-4" aria-hidden="true" />
-                  <span>Import .srt</span>
-                </button>
-              </div>
+              {editorMode === 'single' && (
+                <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleOpenLocalVideo}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[var(--btn-primary-bg)] px-5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
+                  >
+                    <FolderOpen className="h-4 w-4" aria-hidden="true" />
+                    <span>Open video</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLoadSample}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    <Sparkles className="h-4 w-4 text-[#F26B35]" aria-hidden="true" />
+                    <span>Load sample</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleImportSrt}
+                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                  >
+                    <Upload className="h-4 w-4" aria-hidden="true" />
+                    <span>Import .srt</span>
+                  </button>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -1549,18 +2983,40 @@ export function CaptionsPage({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowSafeGuides((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
-                    showSafeGuides
-                      ? 'border-[#F26B35] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                      : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  <Grid className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Safe guides</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={captionsEnabled}
+                      disabled={isEditingDisabled}
+                      onChange={(e) => setCaptionsEnabled(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#F26B35]"
+                    />
+                    <span>Show captions</span>
+                  </label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)]">
+                    <input
+                      type="checkbox"
+                      checked={titlesEnabled}
+                      disabled={isEditingDisabled}
+                      onChange={(e) => setTitlesEnabled(e.target.checked)}
+                      className="h-3.5 w-3.5 accent-[#F26B35]"
+                    />
+                    <span>Show title</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowSafeGuides((v) => !v)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition-colors ${
+                      showSafeGuides
+                        ? 'border-[#F26B35] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <Grid className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Safe guides</span>
+                  </button>
+                </div>
               </div>
 
               {/* Aspect-Locked Video / Sample Stage */}
@@ -1670,7 +3126,7 @@ export function CaptionsPage({
                   )}
 
                   {/* Transparent draggable hit box over rendered caption text */}
-                  {activeCaptionBounds && (
+                  {captionsEnabled && !isEditingDisabled && activeCaptionBounds && (
                     <button
                       type="button"
                       onPointerDown={startDrag('caption')}
@@ -1691,7 +3147,7 @@ export function CaptionsPage({
                   )}
 
                   {/* Transparent draggable hit boxes over rendered title overlays */}
-                  {visibleTitlesForHandles.map((t, idx) => {
+                  {titlesEnabled && !isEditingDisabled && visibleTitlesForHandles.map((t, idx) => {
                     const bounds = estimateTextOverlayBoundsPercent({
                       text: t.text,
                       style: t.style,
@@ -1723,7 +3179,7 @@ export function CaptionsPage({
                   })}
 
                   {/* Draggable Brand Logo Handle */}
-                  {isLogoHandleVisible && (
+                  {!isEditingDisabled && isLogoHandleVisible && (
                     <button
                       type="button"
                       onPointerDown={startDrag(BRAND_LOGO_DRAG_TARGET)}
@@ -1746,7 +3202,7 @@ export function CaptionsPage({
                   )}
 
                   {/* Draggable Text Watermark Handle */}
-                  {isWatermarkHandleVisible && (
+                  {!isEditingDisabled && isWatermarkHandleVisible && (
                     <button
                       type="button"
                       onPointerDown={startDrag(BRAND_WATERMARK_DRAG_TARGET)}
@@ -1863,7 +3319,12 @@ export function CaptionsPage({
             })}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto p-4 space-y-5">
+          <div
+            aria-disabled={isEditingDisabled || undefined}
+            className={`min-h-0 flex-1 overflow-y-auto p-4 space-y-5 ${
+              isEditingDisabled ? 'pointer-events-none opacity-55' : ''
+            }`}
+          >
             {/* TAB 1: STYLE & PRESETS */}
             {inspectorTab === 'style' && (
               <>
@@ -2715,7 +4176,7 @@ export function CaptionsPage({
                 activeBrandPresetId={activeBrandPresetId}
                 videoWidth={videoDims.width}
                 videoHeight={videoDims.height}
-                onChangeBranding={setBranding}
+                onChangeBranding={handleBrandingChange}
                 onApplyPreset={applyBrandPreset}
                 onSavePreset={handleSaveBrandPreset}
                 onRenamePreset={handleRenameBrandPreset}
@@ -2726,6 +4187,57 @@ export function CaptionsPage({
           </div>
         </aside>
       </div>
+
+      {/* Re-export Modal: Update existing captioned version by default, Save as new optional & numbered */}
+      {exportChoiceModalOpen && selectedClip && (() => {
+        const target = resolveExistingCaptionedTarget() ?? selectedClip;
+        return (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Export captioned video"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+          >
+            <div className="w-full max-w-md rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-2xl space-y-4">
+              <h2 className="font-display text-lg font-bold text-[var(--text-primary)]">
+                Re-export captioned video
+              </h2>
+              <p className="text-sm text-[var(--text-secondary)]">
+                By default, this updates{' '}
+                <span className="font-mono-tabular font-semibold text-[var(--text-primary)]">
+                  {target.fileName}
+                </span>{' '}
+                after export succeeds. You can also save as a new numbered version grouped with
+                this clip.
+              </p>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setExportChoiceModalOpen(false)}
+                  className="min-h-[40px] rounded-full border border-[var(--border-hairline)] px-4 py-2 text-xs font-semibold text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void runExportVideo('new')}
+                  className="min-h-[40px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-4 py-2 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
+                >
+                  Save as new
+                </button>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => void runExportVideo('replace')}
+                  className="min-h-[40px] rounded-full bg-[var(--btn-primary-bg)] px-4 py-2 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)]"
+                >
+                  Update existing
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </section>
   );
 }

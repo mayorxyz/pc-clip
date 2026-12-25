@@ -527,7 +527,12 @@ export async function exportCaptionedVideo(
     return { ok: false, error: err };
   }
 
-  const outputDirClean = fromWinLongPath(req.outputDir);
+  const replaceTargetClean = req.replaceOutputPath?.trim()
+    ? fromWinLongPath(req.replaceOutputPath.trim())
+    : null;
+  const outputDirClean = replaceTargetClean
+    ? path.dirname(replaceTargetClean)
+    : fromWinLongPath(req.outputDir);
   const safeOutputDir = toWinLongPath(outputDirClean);
   fs.mkdirSync(safeOutputDir, { recursive: true });
   fs.mkdirSync(toWinLongPath(tempDir), { recursive: true });
@@ -550,7 +555,12 @@ export async function exportCaptionedVideo(
   const rawStem =
     req.outputBaseName?.trim() ||
     path.basename(displayIn, path.extname(displayIn)) + '_captioned';
-  const uniqueTarget = resolveUniqueMp4Path(safeOutputDir, rawStem);
+  const uniqueTarget = replaceTargetClean
+    ? {
+        finalPath: toWinLongPath(replaceTargetClean),
+        fileName: path.basename(replaceTargetClean),
+      }
+    : resolveUniqueMp4Path(safeOutputDir, rawStem);
 
   const tag = `${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 6)}`;
   const tempAssPath = safeJoinPath(tempDir, `.clipper_burn_${tag}.ass`);
@@ -694,10 +704,13 @@ export async function exportCaptionedVideo(
       throw new Error(`Caption export failed: ${tail}`);
     }
 
-    // Double-check non-overwrite right before atomic rename
-    const finalTarget = fs.existsSync(uniqueTarget.finalPath)
-      ? resolveUniqueMp4Path(safeOutputDir, rawStem)
-      : uniqueTarget;
+    // Atomic swap: replace only when caller explicitly asked via replaceOutputPath;
+    // otherwise keep non-overwrite guarantee by picking a fresh unique name.
+    const finalTarget = replaceTargetClean
+      ? uniqueTarget
+      : fs.existsSync(uniqueTarget.finalPath)
+        ? resolveUniqueMp4Path(safeOutputDir, rawStem)
+        : uniqueTarget;
     fs.renameSync(tempOutMp4, finalTarget.finalPath);
 
     let sizeBytes = 0;

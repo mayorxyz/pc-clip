@@ -444,4 +444,59 @@ const rightTitleBounds = estimateTextOverlayBoundsPercent({
 });
 assert.equal(rightTitleBounds.transform, 'translate(-100%, -50%)');
 
+// 16. captionsEnabled / titlesEnabled toggles suppress events without mutating data
+const toggleTitles: TitleOverlay[] = [
+  {
+    id: 't_toggle',
+    text: 'Keep Title',
+    wholeClip: true,
+    start: 0,
+    end: 5,
+    style: { ...DEFAULT_TITLE_STYLE },
+  },
+];
+const noCaptionsAss = generateAssScript({
+  cues: [makeCue({ text: 'Hidden caption' })],
+  titles: toggleTitles,
+  style: DEFAULT_CAPTION_STYLE,
+  watermark: { ...wmWhole, enabled: true },
+  videoWidth: 1920,
+  videoHeight: 1080,
+  durationSeconds: 10,
+  captionsEnabled: false,
+  titlesEnabled: true,
+});
+assert.ok(!noCaptionsAss.includes('Dialogue: 0,'));
+assert.ok(!noCaptionsAss.includes('Hidden caption'));
+assert.ok(noCaptionsAss.includes('Style: Title_0,'));
+assert.ok(noCaptionsAss.includes('KEEP TITLE'));
+assert.ok(noCaptionsAss.includes('BrandWatermark'));
+
+const noTitlesAss = generateAssScript({
+  cues: [makeCue({ text: 'Visible caption' })],
+  titles: toggleTitles,
+  style: DEFAULT_CAPTION_STYLE,
+  videoWidth: 1920,
+  videoHeight: 1080,
+  durationSeconds: 10,
+  captionsEnabled: true,
+  titlesEnabled: false,
+});
+assert.ok(noTitlesAss.includes('Dialogue: 0,'));
+assert.ok(noTitlesAss.includes('Visible caption'));
+assert.ok(!noTitlesAss.includes('Style: Title_0,'));
+assert.ok(!noTitlesAss.includes('KEEP TITLE'));
+
+const bothOffAss = generateAssScript({
+  cues: [makeCue({ text: 'Off caption' })],
+  titles: toggleTitles,
+  style: DEFAULT_CAPTION_STYLE,
+  videoWidth: 1920,
+  videoHeight: 1080,
+  durationSeconds: 10,
+  captionsEnabled: false,
+  titlesEnabled: false,
+});
+assert.equal(assHasDialogueEvents(bothOffAss), false);
+
 console.log('assGenerator.test.ts: all assertions passed');

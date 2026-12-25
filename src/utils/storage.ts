@@ -59,6 +59,7 @@ export interface AppSettings {
   // Storage & Engine
   fileSizeWarningMB: number;
   bulkThreshold: number;
+  cleanCopyAutoDeleteDays: 0 | 7 | 30 | 90;
 }
 
 export interface SavedClipRecord {
@@ -79,6 +80,22 @@ export interface SavedClipRecord {
   fromFolderScan?: boolean;
   missing?: boolean;
   isHdr?: boolean;
+  captionProjectId?: string;
+  cleanCopyPath?: string;
+  cleanCopySizeBytes?: number;
+  cleanCopyCreatedAt?: number;
+  cleanCopyDeleted?: boolean;
+  captionStatus?: 'none' | 'pending' | 'captioned' | 'failed';
+  captionError?: string;
+  captionPresetId?: string | null;
+  brandPresetId?: string | null;
+  captionTitle?: string;
+  /** Stable ID linking a clip and its captioned exports into one Library group (never filename-based). */
+  groupId?: string;
+  /** Explicit version type for Library grouping and filtering. */
+  versionKind?: 'clean' | 'captioned';
+  /** Sequential captioned version number within the group (1, 2, 3...). */
+  versionNumber?: number;
 }
 
 export interface PersistedJobRecord {
@@ -110,6 +127,10 @@ export interface PersistedJobRecord {
   createdAt: number;
   startedAt?: number;
   finishedAt?: number;
+  addCaptions?: boolean;
+  captionPresetId?: string | null;
+  brandPresetId?: string | null;
+  title?: string;
 }
 
 const SETTINGS_KEY = 'clipper_settings_v3';
@@ -152,6 +173,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reducedMotion: false,
   fileSizeWarningMB: 2000,
   bulkThreshold: SELECTION_MODE_THRESHOLDS.bulkMin,
+  cleanCopyAutoDeleteDays: 0,
 };
 
 const VALID_RATIOS = new Set<string>([
@@ -303,6 +325,12 @@ export function sanitizeSettings(raw: Partial<AppSettings> | null | undefined): 
       typeof raw.bulkThreshold === 'number' && Number.isFinite(raw.bulkThreshold)
         ? Math.min(100, Math.max(3, Math.round(raw.bulkThreshold)))
         : DEFAULT_SETTINGS.bulkThreshold,
+    cleanCopyAutoDeleteDays:
+      raw.cleanCopyAutoDeleteDays === 7 ||
+      raw.cleanCopyAutoDeleteDays === 30 ||
+      raw.cleanCopyAutoDeleteDays === 90
+        ? raw.cleanCopyAutoDeleteDays
+        : 0,
   };
 }
 

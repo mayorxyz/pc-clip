@@ -594,10 +594,14 @@ export function generateAssScript(params: {
   videoHeight: number;
   durationSeconds?: number;
   watermark?: BrandTextWatermark;
+  captionsEnabled?: boolean;
+  titlesEnabled?: boolean;
 }): string {
   const videoWidth = Math.max(64, Math.round(params.videoWidth || 1920));
   const videoHeight = Math.max(64, Math.round(params.videoHeight || 1080));
   const duration = Math.max(0.5, params.durationSeconds || 10);
+  const captionsEnabled = params.captionsEnabled !== false;
+  const titlesEnabled = params.titlesEnabled !== false;
   // Scale typography relative to a 1080px reference height (min axis capped gently for vertical videos)
   const effectiveScale = computeAssEffectiveScale(videoWidth, videoHeight);
 
@@ -618,7 +622,9 @@ export function generateAssScript(params: {
     ),
   ];
 
-  const activeTitles = params.titles.filter((t) => t.text.trim().length > 0);
+  const activeTitles = titlesEnabled
+    ? params.titles.filter((t) => t.text.trim().length > 0)
+    : [];
   activeTitles.forEach((title, idx) => {
     styles.push(
       buildStyleLine(
@@ -644,16 +650,17 @@ export function generateAssScript(params: {
     );
   }
 
-  const regroupedCues = regroupCuesByWordsPerCaption(
-    params.cues,
-    params.style.wordsPerCaption,
-  );
+  const regroupedCues = captionsEnabled
+    ? regroupCuesByWordsPerCaption(params.cues, params.style.wordsPerCaption)
+    : [];
 
   const events: string[] = [];
-  for (const cue of regroupedCues) {
-    events.push(
-      ...renderCueDialogueLines(cue, params.style, videoWidth, videoHeight, effectiveScale),
-    );
+  if (captionsEnabled) {
+    for (const cue of regroupedCues) {
+      events.push(
+        ...renderCueDialogueLines(cue, params.style, videoWidth, videoHeight, effectiveScale),
+      );
+    }
   }
   activeTitles.forEach((title, idx) => {
     const line = renderTitleDialogueLine(title, idx, videoWidth, videoHeight, duration);

@@ -21,6 +21,8 @@ import { isFileSystemAccessSupported } from '../utils/fileSystem';
 import { SELECTION_MODE_THRESHOLDS } from '../utils/selectionMode';
 import RangeSlider from '../components/RangeSlider';
 import Select from '../components/Select';
+import type { CleanCopiesStats } from '../captions/types';
+import { formatBytes } from '../utils/time';
 import {
   AppSettings,
   DEFAULT_SETTINGS,
@@ -50,6 +52,8 @@ interface SettingsPageProps {
   engineName: string;
   encoderInfo?: EncoderProbeResult | null;
   onRefreshEncoders?: () => Promise<void>;
+  onGetCleanCopiesStats?: () => Promise<CleanCopiesStats>;
+  onDeleteAllCleanCopies?: () => Promise<{ deletedCount: number; freedBytes: number }>;
 }
 
 const PATTERN_TOKENS = ['{source}', '{n}', '{start}', '{ratio}', '{date}'] as const;
@@ -76,7 +80,7 @@ const SECTION_KEYWORDS: Record<SettingsSectionId, string> = {
   library: 'library default view grid list compact large sort thumbnail size regenerate thumbnails rescan folder',
   interface: 'interface theme dark mode light appearance confirm delete sounds notification reduced motion',
   shortcuts: 'shortcuts keyboard keys play pause nudge start end cut',
-  storage: 'storage engine desktop ffmpeg encoders gpu nvenc qsv amf license cache warning threshold export import json reset defaults',
+  storage: 'storage engine desktop ffmpeg encoders gpu nvenc qsv amf license cache clean copy clean copies auto-delete warning threshold export import json reset defaults',
 };
 
 export function SettingsPage({
@@ -96,11 +100,15 @@ export function SettingsPage({
   engineName,
   encoderInfo,
   onRefreshEncoders,
+  onGetCleanCopiesStats,
+  onDeleteAllCleanCopies,
 }: SettingsPageProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [savedFlash, setSavedFlash] = useState(false);
   const [actionStatus, setActionStatus] = useState<string | null>(null);
   const [confirmClearCache, setConfirmClearCache] = useState(false);
+  const [confirmDeleteAllClean, setConfirmDeleteAllClean] = useState(false);
+  const [cleanStats, setCleanStats] = useState<CleanCopiesStats>({ totalBytes: 0, count: 0, files: [] });
   const [busyAction, setBusyAction] = useState(false);
   const fileImportRef = useRef<HTMLInputElement | null>(null);
 
@@ -116,6 +124,19 @@ export function SettingsPage({
     const t = window.setTimeout(() => setSavedFlash(false), 1800);
     return () => window.clearTimeout(t);
   }, [savedFlash]);
+
+  useEffect(() => {
+    if (!onGetCleanCopiesStats) return;
+    let active = true;
+    onGetCleanCopiesStats()
+      .then((stats) => {
+        if (active) setCleanStats(stats);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [onGetCleanCopiesStats]);
 
   const matchesSearch = (id: SettingsSectionId) => {
     const q = searchQuery.trim().toLowerCase();
@@ -1134,6 +1155,107 @@ export function SettingsPage({
                   </span>
                 ))}
               </div>
+            </div>
+          )}
+
+          {onGetCleanCopiesStats && (
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-input)] p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-[var(--text-primary)]">
+                    Caption clean copies
+                  </div>
+                  <div className="font-mono-tabular mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                    {cleanStats.count} {cleanStats.count === 1 ? 'file' : 'files'} ·{' '}
+                    <strong>{formatBytes(cleanStats.totalBytes)}</strong> stored in app data
+                  </div>
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                    Kept so you can edit captions later without re-cutting or losing quality.
+                    Deleting clean copies never touches your captioned videos.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
+                    <span>Auto-delete after</span>
+                    <Select
+                      value={String(settings.cleanCopyAutoDeleteDays)}
+                      aria-label="Auto-delete clean copies after"
+                      onChange={(e) => {
+                        const val = parseInt(e.target.value, 10) as 0 | 7 | 30 | 90;
+                        updateAndFlash({
+                          ...settings,
+                          cleanCopyAutoDeleteDays: [0, 7, 30, 90].includes(val) ? val : 0,
+                        });
+                      }}
+                      className="min-h-[36px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      <option value="0">Never</option>
+                      <option value="7">7 days</option>
+                      <option value="30">30 days</option>
+                      <option value="90">90 days</option>
+                    </Select>
+                  </label>
+
+                  {onDeleteAllCleanCopies && !confirmDeleteAllClean && (
+                    <button
+                      type="button"
+                      disabled={cleanStats.count === 0 || busyAction}
+                      onClick={() => setConfirmDeleteAllClean(true)}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-3.5 text-xs font-semibold text-[var(--status-err-text)] disabled:opacity-45"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Delete all clean copies</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {onDeleteAllCleanCopies && confirmDeleteAllClean && (
+                <div
+                  role="alertdialog"
+                  aria-label="Confirm delete all clean copies"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-3.5 py-2.5 text-xs font-medium text-[var(--status-err-deep)]"
+                >
+                  <span>
+                    Delete all {cleanStats.count} clean {cleanStats.count === 1 ? 'copy' : 'copies'}{' '}
+                    (<strong className="font-mono-tabular">{formatBytes(cleanStats.totalBytes)}</strong>
+                    )? Your visible and captioned videos will <strong>not</strong> be touched.
+                    Caption editing and re-export will be disabled for affected clips, while .srt
+                    export stays available.
+                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={async () => {
+                        setBusyAction(true);
+                        try {
+                          const res = await onDeleteAllCleanCopies();
+                          const nextStats = await onGetCleanCopiesStats();
+                          setCleanStats(nextStats);
+                          setActionStatus(
+                            `Deleted ${res.deletedCount} clean ${res.deletedCount === 1 ? 'copy' : 'copies'} (${formatBytes(res.freedBytes)} freed). Captioned videos were not modified.`,
+                          );
+                        } finally {
+                          setConfirmDeleteAllClean(false);
+                          setBusyAction(false);
+                        }
+                      }}
+                      className="min-h-[34px] rounded-full bg-[#B42318] px-3.5 text-xs font-semibold text-white disabled:opacity-50"
+                    >
+                      Confirm delete all
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteAllClean(false)}
+                      className="min-h-[34px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--text-secondary)]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

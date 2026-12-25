@@ -15,6 +15,7 @@ import {
   List,
   Play,
   Plus,
+  RefreshCw,
   Scissors,
   Search,
   Subtitles,
@@ -22,8 +23,15 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { RATIOS } from '../utils/configLoader';
+import {
+  buildLibraryGroups,
+  getClipVersionKind,
+  LibraryClipGroup,
+  LibraryVersionFilter,
+  normalizePathKey,
+} from '../utils/libraryGroups';
 import {
   LibrarySortOption,
   LibraryViewMode,
@@ -52,6 +60,8 @@ interface LibraryPageProps {
   onAddCaptions?: (clip: SavedClipRecord) => void;
   onRenameClip: (id: string, newName: string) => Promise<void>;
   onDeleteClips: (ids: string[]) => Promise<void>;
+  onDeleteCleanCopies?: (ids: string[]) => Promise<void>;
+  onRetryCaptions?: (clipId: string) => Promise<void>;
   onGoToCreate: () => void;
   onGoToQueue: () => void;
 }
@@ -79,6 +89,8 @@ export function LibraryPage({
   onAddCaptions,
   onRenameClip,
   onDeleteClips,
+  onDeleteCleanCopies,
+  onRetryCaptions,
   onGoToCreate,
   onGoToQueue,
 }: LibraryPageProps) {
@@ -89,6 +101,7 @@ export function LibraryPage({
   const [searchQuery, setSearchQuery] = useState('');
 
   // Filters state
+  const [versionFilter, setVersionFilter] = useState<LibraryVersionFilter>('all');
   const [showFiltersPanel, setShowFiltersPanel] = useState(false);
   const [dateFilter, setDateFilter] = useState<DateFilter>('any');
   const [customDateStart, setCustomDateStart] = useState('');
@@ -104,8 +117,14 @@ export function LibraryPage({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameText, setRenameText] = useState('');
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [confirmDeleteIds, setConfirmDeleteIds] = useState<string[] | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<{
+    ids: string[];
+    kind: 'single' | 'group' | 'bulk';
+    label?: string;
+  } | null>(null);
+  const [confirmDeleteCleanIds, setConfirmDeleteCleanIds] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [deletingClean, setDeletingClean] = useState(false);
 
   useEffect(() => {
     saveLastLibraryView(viewMode);
@@ -114,6 +133,11 @@ export function LibraryPage({
   useEffect(() => {
     setSortBy(defaultSort);
   }, [defaultSort]);
+
+  // Clear selection when version filter changes so bulk actions strictly stay on filtered results
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [versionFilter]);
 
   const runningJob = useMemo(
     () =>
@@ -234,9 +258,46 @@ export function LibraryPage({
     sortBy,
   ]);
 
+  // Version counts from filteredClips (before versionFilter) so counts match active search/filters
+  const versionCounts = useMemo(() => {
+    let clean = 0;
+    let captioned = 0;
+    for (const clip of filteredClips) {
+      if (getClipVersionKind(clip) === 'captioned') captioned += 1;
+      else clean += 1;
+    }
+    return { all: filteredClips.length, clean, captioned };
+  }, [filteredClips]);
+
+  // Strictly ID-based grouping; filters versions, NOT groups.
+  const visibleGroups = useMemo(
+    () => buildLibraryGroups(filteredClips, clips, versionFilter),
+    [filteredClips, clips, versionFilter],
+  );
+
+  const visibleVersionIds = useMemo(
+    () => visibleGroups.flatMap((g) => g.versions.map((v) => v.id)),
+    [visibleGroups],
+  );
+
+  const visibleVersionIdSet = useMemo(() => new Set(visibleVersionIds), [visibleVersionIds]);
+
+  // Effective selection is always restricted to currently visible filtered versions.
+  const effectiveSelectedIds = useMemo(
+    () => selectedIds.filter((id) => visibleVersionIdSet.has(id)),
+    [selectedIds, visibleVersionIdSet],
+  );
+
   // Active filter chips
   const activeFilterChips = useMemo(() => {
     const chips: Array<{ key: string; label: string; onClear: () => void }> = [];
+    if (versionFilter !== 'all') {
+      chips.push({
+        key: 'version',
+        label: `Version: ${versionFilter === 'clean' ? 'Clean' : 'Captioned'}`,
+        onClear: () => setVersionFilter('all'),
+      });
+    }
     if (dateFilter !== 'any') {
       const labelMap: Record<DateFilter, string> = {
         any: '',
@@ -296,6 +357,7 @@ export function LibraryPage({
     }
     return chips;
   }, [
+    versionFilter,
     dateFilter,
     customDateStart,
     customDateEnd,
@@ -308,6 +370,7 @@ export function LibraryPage({
 
   const clearAllFilters = () => {
     setSearchQuery('');
+    setVersionFilter('all');
     setDateFilter('any');
     setCustomDateStart('');
     setCustomDateEnd('');
@@ -324,20 +387,34 @@ export function LibraryPage({
     );
   };
 
-  const toggleSelectAllVisible = () => {
-    const visibleIds = filteredClips.map((c) => c.id);
-    const allSelected =
-      visibleIds.length > 0 && visibleIds.every((id) => selectedIds.includes(id));
+  const toggleSelectGroup = (group: LibraryClipGroup) => {
+    const groupIds = group.versions.map((v) => v.id);
+    const allSelected = groupIds.length > 0 && groupIds.every((id) => effectiveSelectedIds.includes(id));
     if (allSelected) {
-      setSelectedIds((prev) => prev.filter((id) => !visibleIds.includes(id)));
+      setSelectedIds((prev) => prev.filter((id) => !groupIds.includes(id)));
     } else {
-      setSelectedIds((prev) => Array.from(new Set([...prev, ...visibleIds])));
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...groupIds])));
     }
   };
 
-  const requestDelete = async (ids: string[]) => {
+  const toggleSelectAllVisible = () => {
+    const allSelected =
+      visibleVersionIds.length > 0 &&
+      visibleVersionIds.every((id) => effectiveSelectedIds.includes(id));
+    if (allSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds([...visibleVersionIds]);
+    }
+  };
+
+  const requestDelete = async (
+    ids: string[],
+    kind: 'single' | 'group' | 'bulk' = ids.length === 1 ? 'single' : 'bulk',
+    label?: string,
+  ) => {
     if (ids.length === 0) return;
-    if (!confirmBeforeDelete) {
+    if (!confirmBeforeDelete && kind !== 'group') {
       setDeleting(true);
       try {
         await onDeleteClips(ids);
@@ -347,18 +424,93 @@ export function LibraryPage({
       }
       return;
     }
-    setConfirmDeleteIds(ids);
+    setConfirmDelete({ ids, kind, label });
   };
 
   const executeConfirmDelete = async () => {
-    if (!confirmDeleteIds) return;
+    if (!confirmDelete) return;
     setDeleting(true);
     try {
-      await onDeleteClips(confirmDeleteIds);
-      setSelectedIds((prev) => prev.filter((id) => !confirmDeleteIds.includes(id)));
+      await onDeleteClips(confirmDelete.ids);
+      setSelectedIds((prev) => prev.filter((id) => !confirmDelete.ids.includes(id)));
     } finally {
       setDeleting(false);
-      setConfirmDeleteIds(null);
+      setConfirmDelete(null);
+    }
+  };
+
+  const sumUniqueCleanCopyBytes = (list: SavedClipRecord[]): number => {
+    const seen = new Set<string>();
+    let total = 0;
+    for (const c of list) {
+      if (!c.cleanCopyPath || c.cleanCopyDeleted) continue;
+      const key = normalizePathKey(c.cleanCopyPath);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      total += c.cleanCopySizeBytes ?? 0;
+    }
+    return total;
+  };
+
+  const countUniqueCleanCopies = (list: SavedClipRecord[]): number => {
+    const seen = new Set<string>();
+    for (const c of list) {
+      if (!c.cleanCopyPath || c.cleanCopyDeleted) continue;
+      seen.add(normalizePathKey(c.cleanCopyPath));
+    }
+    return seen.size;
+  };
+
+  const selectedWithCleanCopy = useMemo(
+    () =>
+      clips.filter(
+        (c) => effectiveSelectedIds.includes(c.id) && Boolean(c.cleanCopyPath) && !c.cleanCopyDeleted,
+      ),
+    [clips, effectiveSelectedIds],
+  );
+
+  const selectedCleanCopyBytes = useMemo(
+    () => sumUniqueCleanCopyBytes(selectedWithCleanCopy),
+    [selectedWithCleanCopy],
+  );
+
+  const selectedCleanCopyCount = useMemo(
+    () => countUniqueCleanCopies(selectedWithCleanCopy),
+    [selectedWithCleanCopy],
+  );
+
+  const confirmDeleteCleanClips = useMemo(() => {
+    if (!confirmDeleteCleanIds) return [];
+    const set = new Set(confirmDeleteCleanIds);
+    return clips.filter((c) => set.has(c.id) && Boolean(c.cleanCopyPath) && !c.cleanCopyDeleted);
+  }, [clips, confirmDeleteCleanIds]);
+
+  const confirmDeleteCleanBytes = useMemo(
+    () => sumUniqueCleanCopyBytes(confirmDeleteCleanClips),
+    [confirmDeleteCleanClips],
+  );
+
+  const confirmDeleteCleanCount = useMemo(
+    () => countUniqueCleanCopies(confirmDeleteCleanClips),
+    [confirmDeleteCleanClips],
+  );
+
+  const requestDeleteCleanCopies = (ids: string[]) => {
+    const validIds = clips
+      .filter((c) => ids.includes(c.id) && Boolean(c.cleanCopyPath) && !c.cleanCopyDeleted)
+      .map((c) => c.id);
+    if (validIds.length === 0) return;
+    setConfirmDeleteCleanIds(validIds);
+  };
+
+  const executeConfirmDeleteCleanCopies = async () => {
+    if (!confirmDeleteCleanIds || !onDeleteCleanCopies) return;
+    setDeletingClean(true);
+    try {
+      await onDeleteCleanCopies(confirmDeleteCleanIds);
+    } finally {
+      setDeletingClean(false);
+      setConfirmDeleteCleanIds(null);
     }
   };
 
@@ -408,9 +560,9 @@ export function LibraryPage({
             </button>
           )}
           <span className="font-mono-tabular text-xs font-semibold text-[var(--text-secondary)]">
-            {filteredClips.length === clips.length
-              ? `${clips.length} ${clips.length === 1 ? 'clip' : 'clips'}`
-              : `${filteredClips.length} of ${clips.length} clips`}
+            {versionFilter === 'all' && filteredClips.length === clips.length
+              ? `${visibleVersionIds.length} ${visibleVersionIds.length === 1 ? 'version' : 'versions'} · ${visibleGroups.length} ${visibleGroups.length === 1 ? 'group' : 'groups'}`
+              : `${visibleVersionIds.length} of ${clips.length} ${clips.length === 1 ? 'version' : 'versions'}`}
           </span>
         </div>
       </div>
@@ -560,6 +712,45 @@ export function LibraryPage({
                 aria-label="Search clips"
                 className="min-h-[42px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] pl-10 pr-4 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:border-[var(--border-strong)] focus:bg-[var(--bg-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               />
+            </div>
+
+            {/* Version filter: filters versions, NOT groups */}
+            <div
+              role="group"
+              aria-label="Filter clip versions"
+              className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-1"
+            >
+              {(
+                [
+                  { id: 'all', label: 'All', count: versionCounts.all },
+                  { id: 'clean', label: 'Clean', count: versionCounts.clean },
+                  { id: 'captioned', label: 'Captioned', count: versionCounts.captioned },
+                ] as Array<{ id: LibraryVersionFilter; label: string; count: number }>
+              ).map((opt) => {
+                const active = versionFilter === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setVersionFilter(opt.id)}
+                    aria-pressed={active}
+                    className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
+                      active
+                        ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    <span>{opt.label}</span>
+                    <span
+                      className={`font-mono-tabular text-[11px] ${
+                        active ? 'opacity-80' : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {opt.count}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -752,7 +943,7 @@ export function LibraryPage({
         )}
 
         {/* Active Filter Chips + Bulk Selection Bar */}
-        {(activeFilterChips.length > 0 || selectedIds.length > 0) && (
+        {(activeFilterChips.length > 0 || effectiveSelectedIds.length > 0) && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-hairline)] pt-4">
             <div className="flex flex-wrap items-center gap-2">
               {activeFilterChips.map((chip) => (
@@ -777,10 +968,13 @@ export function LibraryPage({
               )}
             </div>
 
-            {selectedIds.length > 0 && (
-              <div className="flex items-center gap-2">
+            {effectiveSelectedIds.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
                 <span className="font-mono-tabular text-xs font-semibold text-[var(--text-primary)]">
-                  {selectedIds.length} selected
+                  {effectiveSelectedIds.length} selected
+                  {versionFilter !== 'all'
+                    ? ` (${versionFilter === 'clean' ? 'Clean' : 'Captioned'} only)`
+                    : ''}
                 </span>
                 <button
                   type="button"
@@ -789,31 +983,72 @@ export function LibraryPage({
                 >
                   Deselect
                 </button>
+                {onDeleteCleanCopies && selectedWithCleanCopy.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={deletingClean}
+                    onClick={() =>
+                      requestDeleteCleanCopies(selectedWithCleanCopy.map((c) => c.id))
+                    }
+                    className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      Delete clean {selectedCleanCopyCount === 1 ? 'copy' : 'copies'} (
+                      {selectedCleanCopyCount} · {formatBytes(selectedCleanCopyBytes)})
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={deleting}
-                  onClick={() => requestDelete(selectedIds)}
+                  onClick={() =>
+                    requestDelete(
+                      effectiveSelectedIds,
+                      effectiveSelectedIds.length === 1 ? 'single' : 'bulk',
+                    )
+                  }
                   className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[#B42318] px-3.5 py-1 text-xs font-semibold text-white hover:bg-[#912018] disabled:opacity-50"
                 >
                   <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Delete selected</span>
+                  <span>
+                    Delete selected ({effectiveSelectedIds.length})
+                  </span>
                 </button>
               </div>
             )}
           </div>
         )}
 
-        {/* Inline Bulk/Single Confirm Banner */}
-        {confirmDeleteIds && (
+        {/* Inline Single / Group / Bulk Confirm Banner */}
+        {confirmDelete && (
           <div
             role="alertdialog"
             aria-label="Confirm clip deletion"
             className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-4 py-3 text-sm text-[var(--status-err-deep)]"
           >
             <span className="font-medium">
-              Delete {confirmDeleteIds.length}{' '}
-              {confirmDeleteIds.length === 1 ? 'clip' : 'clips'} permanently from your library
-              {outputDirName ? ' (and output folder if present)' : ''}?
+              {confirmDelete.kind === 'group' ? (
+                <>
+                  Delete entire group
+                  {confirmDelete.label ? ` “${confirmDelete.label}”` : ''} ({confirmDelete.ids.length}{' '}
+                  {confirmDelete.ids.length === 1 ? 'version' : 'versions'}) permanently from your
+                  library{outputDirName ? ' (and output folder if present)' : ''}?
+                </>
+              ) : confirmDelete.kind === 'single' ? (
+                <>
+                  Delete {confirmDelete.label ? `“${confirmDelete.label}”` : 'this version'}{' '}
+                  permanently from your library
+                  {outputDirName ? ' (and output folder if present)' : ''}?
+                </>
+              ) : (
+                <>
+                  Delete {confirmDelete.ids.length}{' '}
+                  {confirmDelete.ids.length === 1 ? 'version' : 'versions'} permanently from your
+                  library{outputDirName ? ' (and output folder if present)' : ''}?
+                </>
+              )}{' '}
+              Saved clean copies are kept if another captioned version still needs them.
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -822,12 +1057,52 @@ export function LibraryPage({
                 onClick={executeConfirmDelete}
                 className="min-h-[36px] rounded-full bg-[#B42318] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#912018] disabled:opacity-50"
               >
-                {deleting ? 'Deleting…' : 'Confirm delete'}
+                {deleting
+                  ? 'Deleting…'
+                  : confirmDelete.kind === 'group'
+                    ? 'Delete group'
+                    : 'Confirm delete'}
               </button>
               <button
                 type="button"
-                onClick={() => setConfirmDeleteIds(null)}
+                onClick={() => setConfirmDelete(null)}
                 className="min-h-[36px] rounded-full border border-[var(--status-err-text)]/30 bg-[var(--bg-card)] px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)]"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Inline Confirm Banner for Deleting Clean Copies */}
+        {confirmDeleteCleanIds && confirmDeleteCleanClips.length > 0 && (
+          <div
+            role="alertdialog"
+            aria-label="Confirm clean copy deletion"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-input)] px-4 py-3 text-sm text-[var(--text-primary)]"
+          >
+            <span className="font-medium">
+              Delete {confirmDeleteCleanCount} clean{' '}
+              {confirmDeleteCleanCount === 1 ? 'copy' : 'copies'} (
+              <span className="font-mono-tabular font-semibold">
+                {formatBytes(confirmDeleteCleanBytes)}
+              </span>
+              )? Captioned videos will <strong>not</strong> be touched. Caption editing and
+              re-export will be disabled afterwards, while .srt export stays available.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={deletingClean}
+                onClick={executeConfirmDeleteCleanCopies}
+                className="min-h-[36px] rounded-full bg-[#B42318] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#912018] disabled:opacity-50"
+              >
+                {deletingClean ? 'Deleting…' : 'Delete clean copy'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteCleanIds(null)}
+                className="min-h-[36px] rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-4 py-1.5 text-xs font-semibold text-[var(--text-primary)]"
               >
                 Cancel
               </button>
@@ -868,13 +1143,14 @@ export function LibraryPage({
         )}
 
         {/* Empty State: No results for search/filter */}
-        {!loading && clips.length > 0 && filteredClips.length === 0 && (
+        {!loading && clips.length > 0 && visibleGroups.length === 0 && (
           <div className="py-12 text-center">
             <p className="text-sm font-medium text-[var(--text-primary)]">
-              No results for this search or filter.
+              No {versionFilter === 'all' ? 'results' : `${versionFilter} versions`} for this search
+              or filter.
             </p>
             <p className="mt-1 text-xs text-[var(--text-secondary)]">
-              Try adjusting your search query, date range, or aspect ratio filter.
+              Try switching the version filter or adjusting your search query and filters.
             </p>
             <button
               type="button"
@@ -886,26 +1162,34 @@ export function LibraryPage({
           </div>
         )}
 
-        {/* Select-All Bar when clips are visible */}
-        {!loading && filteredClips.length > 0 && viewMode !== 'compact' && (
+        {/* Select-All Bar when versions are visible */}
+        {!loading && visibleVersionIds.length > 0 && viewMode !== 'compact' && (
           <div className="flex items-center justify-between text-xs text-[var(--text-secondary)]">
             <label className="inline-flex cursor-pointer items-center gap-2">
               <input
                 type="checkbox"
                 checked={
-                  filteredClips.length > 0 &&
-                  filteredClips.every((c) => selectedIds.includes(c.id))
+                  visibleVersionIds.length > 0 &&
+                  visibleVersionIds.every((id) => effectiveSelectedIds.includes(id))
                 }
                 onChange={toggleSelectAllVisible}
                 className="h-4 w-4 rounded accent-[var(--accent)]"
               />
-              <span>Select all visible ({filteredClips.length})</span>
+              <span>
+                Select all visible ({visibleVersionIds.length}{' '}
+                {versionFilter === 'all'
+                  ? visibleVersionIds.length === 1
+                    ? 'version'
+                    : 'versions'
+                  : `${versionFilter} ${visibleVersionIds.length === 1 ? 'version' : 'versions'}`}
+                )
+              </span>
             </label>
           </div>
         )}
 
-        {/* VIEW 1 & 4: GRID / LARGE PREVIEW */}
-        {!loading && filteredClips.length > 0 && (viewMode === 'grid' || viewMode === 'large') && (
+        {/* VIEW 1 & 4: GRID / LARGE PREVIEW (One Card per ID-linked Group) */}
+        {!loading && visibleGroups.length > 0 && (viewMode === 'grid' || viewMode === 'large') && (
           <div
             className={`grid gap-5 ${
               viewMode === 'large'
@@ -913,15 +1197,23 @@ export function LibraryPage({
                 : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3'
             }`}
           >
-            {filteredClips.map((clip) => {
-              const isSelected = selectedIds.includes(clip.id);
-              const isRenaming = renamingId === clip.id;
+            {visibleGroups.map((group) => {
+              const primary = group.primary;
+              const groupIds = group.versions.map((v) => v.id);
+              const isGroupAllSelected =
+                groupIds.length > 0 && groupIds.every((id) => effectiveSelectedIds.includes(id));
+              const isGroupPartiallySelected =
+                !isGroupAllSelected && groupIds.some((id) => effectiveSelectedIds.includes(id));
+              const isMulti = group.versions.length > 1;
+              const playablePrimary =
+                group.versions.find((v) => !v.missing) ?? primary;
 
               return (
                 <article
-                  key={clip.id}
+                  key={group.groupId}
+                  data-group-id={group.groupId}
                   className={`group flex flex-col overflow-hidden rounded-2xl border bg-[var(--bg-surface-soft)] transition-all ${
-                    isSelected
+                    isGroupAllSelected || isGroupPartiallySelected
                       ? 'border-[var(--border-strong)] ring-1 ring-[var(--border-strong)]'
                       : 'border-[var(--border-hairline)] hover:border-[var(--border-hover)]'
                   }`}
@@ -932,10 +1224,10 @@ export function LibraryPage({
                       viewMode === 'large' ? 'h-64' : thumbHeightClass
                     }`}
                   >
-                    {clip.thumbnailDataUrl ? (
+                    {primary.thumbnailDataUrl ? (
                       <img
-                        src={clip.thumbnailDataUrl}
-                        alt={clip.fileName}
+                        src={primary.thumbnailDataUrl}
+                        alt={primary.fileName}
                         className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
                       />
                     ) : (
@@ -944,163 +1236,321 @@ export function LibraryPage({
                       </div>
                     )}
 
-                    {/* Top-left selection checkbox */}
+                    {/* Top-left group selection checkbox (selects visible versions in this group only) */}
                     <label className="absolute left-3 top-3 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-white/90 shadow-sm">
                       <input
                         type="checkbox"
-                        checked={isSelected}
-                        onChange={() => toggleSelect(clip.id)}
-                        aria-label={`Select ${clip.fileName}`}
+                        checked={isGroupAllSelected}
+                        ref={(el) => {
+                          if (el) el.indeterminate = isGroupPartiallySelected;
+                        }}
+                        onChange={() => toggleSelectGroup(group)}
+                        aria-label={`Select ${isMulti ? `${group.versions.length} visible versions of ` : ''}${primary.fileName}`}
                         className="h-3.5 w-3.5 accent-[#141414]"
                       />
                     </label>
 
+                    {/* Top-right summary pill */}
+                    <div className="pointer-events-none absolute right-2.5 top-3 flex items-center gap-1.5">
+                      {isMulti && (
+                        <span className="font-mono-tabular rounded-full bg-[#141414]/85 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                          {group.versions.length} versions
+                        </span>
+                      )}
+                      {playablePrimary.missing && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#B42318]/90 px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                          <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                          <span>Missing</span>
+                        </span>
+                      )}
+                    </div>
+
                     {/* Play center overlay button */}
-                    {!clip.missing ? (
+                    {!playablePrimary.missing && (
                       <button
                         type="button"
-                        onClick={() => onPlayClip(clip)}
-                        aria-label={`Play ${clip.fileName}`}
+                        onClick={() => onPlayClip(playablePrimary)}
+                        aria-label={`Play ${playablePrimary.fileName}`}
                         className="absolute inset-0 flex items-center justify-center bg-black/0 transition-colors hover:bg-black/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F26B35]"
                       >
                         <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#141414]/85 text-white opacity-90 shadow-md transition-transform group-hover:scale-105">
                           <Play className="ml-0.5 h-4 w-4 text-[#F26B35]" aria-hidden="true" />
                         </span>
                       </button>
-                    ) : (
-                      <span className="pointer-events-none absolute right-2.5 top-3 inline-flex items-center gap-1 rounded-full bg-[#B42318]/90 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                        <span>Missing on disk</span>
-                      </span>
                     )}
 
                     {/* Bottom-right duration chip */}
                     <span className="font-mono-tabular pointer-events-none absolute bottom-2.5 right-2.5 rounded-full bg-[#141414]/85 px-2.5 py-0.5 text-[11px] font-semibold text-white">
-                      {formatShortTime(clip.durationSeconds)}
+                      {formatShortTime(primary.durationSeconds)}
                     </span>
                   </div>
 
-                  {/* Card Info */}
+                  {/* Card Body: Group header + visible version rows */}
                   <div className="flex flex-1 flex-col justify-between bg-[var(--bg-card)] p-4">
-                    <div>
-                      {isRenaming ? (
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="text"
-                            autoFocus
-                            value={renameText}
-                            onChange={(e) => setRenameText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') commitRename(clip);
-                              if (e.key === 'Escape') setRenamingId(null);
-                            }}
-                            onBlur={() => commitRename(clip)}
-                            aria-label="New clip name"
-                            className="min-h-[34px] flex-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
-                          />
+                    <div className="space-y-3">
+                      {isMulti && (
+                        <div className="min-w-0">
+                          <p className="truncate text-xs font-semibold text-[var(--text-secondary)]">
+                            {primary.sourceName}
+                          </p>
+                          <p className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                            {primary.layout === 'original' ? 'Original' : primary.layout} ·{' '}
+                            {formatDurationHuman(primary.durationSeconds)}
+                          </p>
                         </div>
-                      ) : (
-                        <h3 className="truncate text-sm font-bold text-[var(--text-primary)]" title={clip.fileName}>
-                          {clip.fileName}
-                        </h3>
                       )}
 
-                      <p className="mt-1 truncate text-xs text-[var(--text-secondary)]">
-                        {clip.sourceName}
-                      </p>
-                      <p className="font-mono-tabular mt-1.5 text-[11px] text-[var(--text-muted)]">
-                        {clip.layout === 'original' ? 'Original' : clip.layout} ·{' '}
-                        {formatBytes(clip.sizeBytes)} · {formatDateShort(clip.createdAt)}
-                      </p>
-                      {clip.missing && (
-                        <p className="mt-1.5 text-[11px] font-semibold text-[var(--status-err-text)]">
-                          File moved or deleted from disk
-                        </p>
-                      )}
+                      <div className={isMulti ? 'space-y-2.5' : ''}>
+                        {group.versions.map((clip) => {
+                          const kind = getClipVersionKind(clip);
+                          const isSelected = effectiveSelectedIds.includes(clip.id);
+                          const isRenaming = renamingId === clip.id;
+
+                          return (
+                            <div
+                              key={clip.id}
+                              className={
+                                isMulti
+                                  ? `rounded-xl border p-2.5 transition-colors ${
+                                      isSelected
+                                        ? 'border-[var(--border-strong)] bg-[var(--bg-surface-soft)]'
+                                        : 'border-[var(--border-hairline)] bg-[var(--bg-input)]/40'
+                                    }`
+                                  : ''
+                              }
+                            >
+                              <div className="flex items-start gap-2">
+                                {isMulti && (
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    onChange={() => toggleSelect(clip.id)}
+                                    aria-label={`Select ${clip.fileName}`}
+                                    className="mt-1 h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                                  />
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex flex-wrap items-center gap-1.5">
+                                    <span
+                                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                        kind === 'captioned'
+                                          ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                                          : 'border border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)]'
+                                      }`}
+                                    >
+                                      {kind === 'captioned'
+                                        ? `Captioned${clip.versionNumber && clip.versionNumber > 1 ? ` v${clip.versionNumber}` : ''}`
+                                        : 'Clean'}
+                                    </span>
+                                    <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                                      {formatDateShort(clip.createdAt)} · {formatBytes(clip.sizeBytes)}
+                                    </span>
+                                  </div>
+
+                                  {isRenaming ? (
+                                    <div className="mt-1.5 flex items-center gap-1.5">
+                                      <input
+                                        type="text"
+                                        autoFocus
+                                        value={renameText}
+                                        onChange={(e) => setRenameText(e.target.value)}
+                                        onKeyDown={(e) => {
+                                          if (e.key === 'Enter') commitRename(clip);
+                                          if (e.key === 'Escape') setRenamingId(null);
+                                        }}
+                                        onBlur={() => commitRename(clip)}
+                                        aria-label="New clip name"
+                                        className="min-h-[32px] flex-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 text-xs font-semibold text-[var(--text-primary)]"
+                                      />
+                                    </div>
+                                  ) : (
+                                    <h3
+                                      className={`mt-1 truncate font-bold text-[var(--text-primary)] ${
+                                        isMulti ? 'text-xs' : 'text-sm'
+                                      }`}
+                                      title={clip.fileName}
+                                    >
+                                      {clip.fileName}
+                                    </h3>
+                                  )}
+
+                                  {!isMulti && (
+                                    <p className="mt-0.5 truncate text-xs text-[var(--text-secondary)]">
+                                      {clip.sourceName} ·{' '}
+                                      {clip.layout === 'original' ? 'Original' : clip.layout}
+                                    </p>
+                                  )}
+
+                                  {clip.missing && (
+                                    <p className="mt-1 text-[11px] font-semibold text-[var(--status-err-text)]">
+                                      File moved or deleted from disk
+                                    </p>
+                                  )}
+                                  {clip.captionStatus === 'failed' && (
+                                    <p
+                                      className="mt-1 text-[11px] font-semibold text-[var(--status-err-text)]"
+                                      title={clip.captionError}
+                                    >
+                                      Captions failed{clip.captionError ? `: ${clip.captionError}` : ''}
+                                    </p>
+                                  )}
+                                  {clip.captionStatus === 'pending' && (
+                                    <p className="mt-1 text-[11px] font-semibold text-[var(--accent-text)]">
+                                      Adding captions…
+                                    </p>
+                                  )}
+                                  {!clip.cleanCopyDeleted && clip.cleanCopyPath && (
+                                    <p className="font-mono-tabular mt-0.5 text-[11px] text-[var(--text-muted)]">
+                                      Clean copy: {formatBytes(clip.cleanCopySizeBytes ?? 0)}
+                                    </p>
+                                  )}
+                                  {clip.cleanCopyDeleted && (
+                                    <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                                      Clean copy deleted (.srt export only)
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+
+                              {/* Per-version actions */}
+                              <div className="mt-2.5 flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--border-hairline)]/70 pt-2">
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {isMulti && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(clip.missing)}
+                                      onClick={() => onPlayClip(clip)}
+                                      title={`Play ${clip.fileName}`}
+                                      aria-label={`Play ${clip.fileName}`}
+                                      className="inline-flex min-h-[28px] items-center gap-1 rounded-full bg-[var(--btn-primary-bg)] px-2.5 text-[11px] font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
+                                    >
+                                      <Play className="h-3 w-3" aria-hidden="true" />
+                                      <span>Play</span>
+                                    </button>
+                                  )}
+                                  {clip.filePath && window.clipperDesktop && onRevealClip ? (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(clip.missing)}
+                                      onClick={() => onRevealClip(clip.filePath!)}
+                                      title="Show in folder"
+                                      aria-label={`Show ${clip.fileName} in folder`}
+                                      className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                                    >
+                                      <FolderOpen className="h-3 w-3" aria-hidden="true" />
+                                      <span>Folder</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(clip.missing)}
+                                      onClick={() => onSaveClip(clip)}
+                                      title="Save / Download"
+                                      aria-label={`Save ${clip.fileName}`}
+                                      className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                                    >
+                                      <Download className="h-3 w-3" aria-hidden="true" />
+                                      <span>Save</span>
+                                    </button>
+                                  )}
+                                  {onAddCaptions && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(clip.missing)}
+                                      onClick={() => onAddCaptions(clip)}
+                                      title={clip.captionProjectId ? 'Edit captions' : 'Add captions'}
+                                      aria-label={`${clip.captionProjectId ? 'Edit captions for' : 'Add captions to'} ${clip.fileName}`}
+                                      className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[11px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                                    >
+                                      <Subtitles className="h-3 w-3 text-[#F26B35]" aria-hidden="true" />
+                                      <span>{clip.captionProjectId ? 'Captions' : 'Add captions'}</span>
+                                    </button>
+                                  )}
+                                  {onRetryCaptions &&
+                                    clip.captionStatus === 'failed' &&
+                                    clip.cleanCopyPath &&
+                                    !clip.cleanCopyDeleted && (
+                                      <button
+                                        type="button"
+                                        onClick={() => void onRetryCaptions(clip.id)}
+                                        title="Retry captioning from clean copy"
+                                        className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-2.5 text-[11px] font-semibold text-[var(--status-err-text)] hover:opacity-90"
+                                      >
+                                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                                        <span>Retry</span>
+                                      </button>
+                                    )}
+                                  {onDeleteCleanCopies &&
+                                    clip.cleanCopyPath &&
+                                    !clip.cleanCopyDeleted && (
+                                      <button
+                                        type="button"
+                                        disabled={deletingClean}
+                                        onClick={() => requestDeleteCleanCopies([clip.id])}
+                                        title={`Delete clean copy (${formatBytes(clip.cleanCopySizeBytes ?? 0)}) without touching captioned video`}
+                                        className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-45"
+                                      >
+                                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                        <span>Delete clean copy ({formatBytes(clip.cleanCopySizeBytes ?? 0)})</span>
+                                      </button>
+                                    )}
+                                </div>
+
+                                <div className="flex items-center gap-0.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleCopyName(clip)}
+                                    title="Copy filename"
+                                    aria-label={`Copy name ${clip.fileName}`}
+                                    className="inline-flex min-h-[28px] min-w-[28px] items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                                  >
+                                    {copiedId === clip.id ? (
+                                      <Check className="h-3 w-3 text-[var(--status-ok-text)]" aria-hidden="true" />
+                                    ) : (
+                                      <Copy className="h-3 w-3" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => startRename(clip)}
+                                    title="Rename"
+                                    aria-label={`Rename ${clip.fileName}`}
+                                    className="inline-flex min-h-[28px] min-w-[28px] items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
+                                  >
+                                    <Edit3 className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => requestDelete([clip.id], 'single', clip.fileName)}
+                                    title="Delete version"
+                                    aria-label={`Delete ${clip.fileName}`}
+                                    className="inline-flex min-h-[28px] min-w-[28px] items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--status-err-bg)] hover:text-[var(--status-err-text)]"
+                                  >
+                                    <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
 
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--border-hairline)] pt-3">
-                      <div className="flex items-center gap-1.5">
-                        {clip.filePath && window.clipperDesktop && onRevealClip ? (
-                          <button
-                            type="button"
-                            disabled={Boolean(clip.missing)}
-                            onClick={() => onRevealClip(clip.filePath!)}
-                            title="Show in folder"
-                            aria-label={`Show ${clip.fileName} in folder`}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                          >
-                            <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Show in folder</span>
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={Boolean(clip.missing)}
-                            onClick={() => onSaveClip(clip)}
-                            title="Save / Download"
-                            aria-label={`Save ${clip.fileName}`}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                          >
-                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Save</span>
-                          </button>
-                        )}
-                        {onAddCaptions && (
-                          <button
-                            type="button"
-                            disabled={Boolean(clip.missing)}
-                            onClick={() => onAddCaptions(clip)}
-                            title="Add captions"
-                            aria-label={`Add captions to ${clip.fileName}`}
-                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                          >
-                            <Subtitles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
-                            <span>Add captions</span>
-                          </button>
-                        )}
+                    {isMulti && (
+                      <div className="mt-3 flex items-center justify-between border-t border-[var(--border-hairline)] pt-2.5">
+                        <span className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                          {group.versions.length} visible versions
+                        </span>
                         <button
                           type="button"
-                          onClick={() => handleCopyName(clip)}
-                          title="Copy filename"
-                          aria-label={`Copy name ${clip.fileName}`}
-                          className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          onClick={() => requestDelete(groupIds, 'group', primary.fileName)}
+                          className="inline-flex min-h-[28px] items-center gap-1 rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-3 text-[11px] font-semibold text-[var(--status-err-text)] hover:opacity-90"
                         >
-                          {copiedId === clip.id ? (
-                            <>
-                              <Check className="h-3 w-3 text-[var(--status-ok-text)]" aria-hidden="true" />
-                              <span className="text-[var(--status-ok-text)]">Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy className="h-3 w-3" aria-hidden="true" />
-                              <span>Copy</span>
-                            </>
-                          )}
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                          <span>Delete group</span>
                         </button>
                       </div>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => startRename(clip)}
-                          title="Rename"
-                          aria-label={`Rename ${clip.fileName}`}
-                          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]"
-                        >
-                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => requestDelete([clip.id])}
-                          title="Delete"
-                          aria-label={`Delete ${clip.fileName}`}
-                          className="inline-flex min-h-[32px] min-w-[32px] items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--status-err-bg)] hover:text-[var(--status-err-text)]"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
+                    )}
                   </div>
                 </article>
               );
@@ -1108,160 +1558,316 @@ export function LibraryPage({
           </div>
         )}
 
-        {/* VIEW 2: LIST (Horizontal Rows with Thumbnails) */}
-        {!loading && filteredClips.length > 0 && viewMode === 'list' && (
-          <div className="space-y-2.5">
-            {filteredClips.map((clip) => {
-              const isSelected = selectedIds.includes(clip.id);
-              const isRenaming = renamingId === clip.id;
+        {/* VIEW 2: LIST (Grouped Containers with Horizontal Version Rows) */}
+        {!loading && visibleGroups.length > 0 && viewMode === 'list' && (
+          <div className="space-y-3">
+            {visibleGroups.map((group) => {
+              const primary = group.primary;
+              const groupIds = group.versions.map((v) => v.id);
+              const isGroupAllSelected =
+                groupIds.length > 0 && groupIds.every((id) => effectiveSelectedIds.includes(id));
+              const isGroupPartiallySelected =
+                !isGroupAllSelected && groupIds.some((id) => effectiveSelectedIds.includes(id));
+              const isMulti = group.versions.length > 1;
+              const playablePrimary =
+                group.versions.find((v) => !v.missing) ?? primary;
 
               return (
                 <div
-                  key={clip.id}
-                  className={`flex flex-col gap-3 rounded-2xl border p-3.5 sm:flex-row sm:items-center sm:justify-between ${
-                    isSelected
+                  key={group.groupId}
+                  data-group-id={group.groupId}
+                  className={`rounded-2xl border p-3.5 transition-colors ${
+                    isGroupAllSelected || isGroupPartiallySelected
                       ? 'border-[var(--border-strong)] bg-[var(--bg-surface-soft)] ring-1 ring-[var(--border-strong)]'
-                      : 'border-[var(--border-hairline)] bg-[var(--bg-card)] hover:bg-[var(--bg-surface-soft)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-card)]'
                   }`}
                 >
-                  <div className="flex min-w-0 items-center gap-3.5">
-                    <input
-                      type="checkbox"
-                      checked={isSelected}
-                      onChange={() => toggleSelect(clip.id)}
-                      aria-label={`Select ${clip.fileName}`}
-                      className="h-4 w-4 shrink-0 accent-[var(--accent)]"
-                    />
-                    <button
-                      type="button"
-                      disabled={Boolean(clip.missing)}
-                      onClick={() => onPlayClip(clip)}
-                      className="relative h-14 w-24 shrink-0 overflow-hidden rounded-xl bg-[#141414] disabled:opacity-50"
-                    >
-                      {clip.thumbnailDataUrl ? (
-                        <img
-                          src={clip.thumbnailDataUrl}
-                          alt={clip.fileName}
-                          className="h-full w-full object-cover"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full items-center justify-center text-[#78746E]">
-                          <Film className="h-4 w-4" aria-hidden="true" />
-                        </div>
-                      )}
-                    </button>
-                    <div className="min-w-0">
-                      {isRenaming ? (
+                  {isMulti && (
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
+                      <div className="flex min-w-0 items-center gap-3">
                         <input
-                          type="text"
-                          autoFocus
-                          value={renameText}
-                          onChange={(e) => setRenameText(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') commitRename(clip);
-                            if (e.key === 'Escape') setRenamingId(null);
+                          type="checkbox"
+                          checked={isGroupAllSelected}
+                          ref={(el) => {
+                            if (el) el.indeterminate = isGroupPartiallySelected;
                           }}
-                          onBlur={() => commitRename(clip)}
-                          className="min-h-[32px] rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 text-sm font-semibold text-[var(--text-primary)]"
+                          onChange={() => toggleSelectGroup(group)}
+                          aria-label={`Select all ${group.versions.length} visible versions of ${primary.sourceName}`}
+                          className="h-4 w-4 shrink-0 accent-[var(--accent)]"
                         />
-                      ) : (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-bold text-[var(--text-primary)]">
-                            {clip.fileName}
-                          </span>
-                          {clip.missing && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-err-text)]">
-                              <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-                              <span>Missing on disk</span>
-                            </span>
+                        <button
+                          type="button"
+                          disabled={Boolean(playablePrimary.missing)}
+                          onClick={() => onPlayClip(playablePrimary)}
+                          className="relative h-10 w-16 shrink-0 overflow-hidden rounded-lg bg-[#141414] disabled:opacity-50"
+                        >
+                          {primary.thumbnailDataUrl ? (
+                            <img
+                              src={primary.thumbnailDataUrl}
+                              alt={primary.fileName}
+                              className="h-full w-full object-cover"
+                            />
+                          ) : (
+                            <div className="flex h-full w-full items-center justify-center text-[#78746E]">
+                              <Film className="h-3.5 w-3.5" aria-hidden="true" />
+                            </div>
                           )}
+                        </button>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-xs font-bold text-[var(--text-primary)]">
+                              {primary.sourceName}
+                            </span>
+                            <span className="font-mono-tabular rounded-full bg-[var(--bg-input)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
+                              {group.versions.length} versions
+                            </span>
+                          </div>
+                          <div className="font-mono-tabular text-[11px] text-[var(--text-muted)]">
+                            {formatDurationHuman(primary.durationSeconds)} ·{' '}
+                            {primary.layout === 'original' ? 'Original' : primary.layout}
+                          </div>
                         </div>
-                      )}
-                      <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
-                        <span>{clip.sourceName}</span>
-                        <span>·</span>
-                        <span>{formatDurationHuman(clip.durationSeconds)}</span>
-                        <span>·</span>
-                        <span>{clip.layout === 'original' ? 'Original' : clip.layout}</span>
-                        <span>·</span>
-                        <span>{formatBytes(clip.sizeBytes)}</span>
-                        <span>·</span>
-                        <span>{formatDateShort(clip.createdAt)}</span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => requestDelete(groupIds, 'group', primary.fileName)}
+                        className="inline-flex min-h-[30px] items-center gap-1 rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-3 text-xs font-semibold text-[var(--status-err-text)] hover:opacity-90"
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        <span>Delete group</span>
+                      </button>
                     </div>
-                  </div>
+                  )}
 
-                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      disabled={Boolean(clip.missing)}
-                      onClick={() => onPlayClip(clip)}
-                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
-                    >
-                      <Play className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Play</span>
-                    </button>
-                    {clip.filePath && window.clipperDesktop && onRevealClip ? (
-                      <button
-                        type="button"
-                        disabled={Boolean(clip.missing)}
-                        onClick={() => onRevealClip(clip.filePath!)}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                      >
-                        <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Show in folder</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={Boolean(clip.missing)}
-                        onClick={() => onSaveClip(clip)}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                      >
-                        <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Save</span>
-                      </button>
-                    )}
-                    {onAddCaptions && (
-                      <button
-                        type="button"
-                        disabled={Boolean(clip.missing)}
-                        onClick={() => onAddCaptions(clip)}
-                        aria-label={`Add captions to ${clip.fileName}`}
-                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                      >
-                        <Subtitles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
-                        <span>Add captions</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleCopyName(clip)}
-                      aria-label={`Copy ${clip.fileName}`}
-                      className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      {copiedId === clip.id ? (
-                        <Check className="h-3.5 w-3.5 text-[var(--status-ok-text)]" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startRename(clip)}
-                      aria-label={`Rename ${clip.fileName}`}
-                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => requestDelete([clip.id])}
-                      aria-label={`Delete ${clip.fileName}`}
-                      className="inline-flex min-h-[36px] min-w-[36px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--status-err-text)]"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
+                  <div className={isMulti ? 'space-y-2' : ''}>
+                    {group.versions.map((clip) => {
+                      const kind = getClipVersionKind(clip);
+                      const isSelected = effectiveSelectedIds.includes(clip.id);
+                      const isRenaming = renamingId === clip.id;
+
+                      return (
+                        <div
+                          key={clip.id}
+                          className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${
+                            isMulti
+                              ? `rounded-xl border px-3 py-2.5 ${
+                                  isSelected
+                                    ? 'border-[var(--border-strong)] bg-[var(--bg-card)]'
+                                    : 'border-[var(--border-hairline)] bg-[var(--bg-input)]/35'
+                                }`
+                              : ''
+                          }`}
+                        >
+                          <div className="flex min-w-0 items-center gap-3">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              onChange={() => toggleSelect(clip.id)}
+                              aria-label={`Select ${clip.fileName}`}
+                              className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                            />
+                            {!isMulti && (
+                              <button
+                                type="button"
+                                disabled={Boolean(clip.missing)}
+                                onClick={() => onPlayClip(clip)}
+                                className="relative h-14 w-24 shrink-0 overflow-hidden rounded-xl bg-[#141414] disabled:opacity-50"
+                              >
+                                {clip.thumbnailDataUrl ? (
+                                  <img
+                                    src={clip.thumbnailDataUrl}
+                                    alt={clip.fileName}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center text-[#78746E]">
+                                    <Film className="h-4 w-4" aria-hidden="true" />
+                                  </div>
+                                )}
+                              </button>
+                            )}
+                            <div className="min-w-0">
+                              {isRenaming ? (
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={renameText}
+                                  onChange={(e) => setRenameText(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') commitRename(clip);
+                                    if (e.key === 'Escape') setRenamingId(null);
+                                  }}
+                                  onBlur={() => commitRename(clip)}
+                                  className="min-h-[32px] rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-3 text-sm font-semibold text-[var(--text-primary)]"
+                                />
+                              ) : (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span
+                                    className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                      kind === 'captioned'
+                                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                                        : 'border border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)]'
+                                    }`}
+                                  >
+                                    {kind === 'captioned'
+                                      ? `Captioned${clip.versionNumber && clip.versionNumber > 1 ? ` v${clip.versionNumber}` : ''}`
+                                      : 'Clean'}
+                                  </span>
+                                  <span className="truncate text-sm font-bold text-[var(--text-primary)]">
+                                    {clip.fileName}
+                                  </span>
+                                  {clip.missing && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-err-text)]">
+                                      <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+                                      <span>Missing on disk</span>
+                                    </span>
+                                  )}
+                                  {clip.captionStatus === 'failed' && (
+                                    <span
+                                      title={clip.captionError}
+                                      className="inline-flex items-center gap-1 rounded-full bg-[var(--status-err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-err-text)]"
+                                    >
+                                      <span>Captions failed</span>
+                                    </span>
+                                  )}
+                                  {clip.captionStatus === 'pending' && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
+                                      <span>Captioning…</span>
+                                    </span>
+                                  )}
+                                  {clip.cleanCopyDeleted && (
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-[var(--bg-input)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-muted)]">
+                                      <span>Clean copy deleted</span>
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                              <div className="font-mono-tabular mt-0.5 flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)]">
+                                {!isMulti && (
+                                  <>
+                                    <span>{clip.sourceName}</span>
+                                    <span>·</span>
+                                    <span>{formatDurationHuman(clip.durationSeconds)}</span>
+                                    <span>·</span>
+                                    <span>{clip.layout === 'original' ? 'Original' : clip.layout}</span>
+                                    <span>·</span>
+                                  </>
+                                )}
+                                <span>{formatBytes(clip.sizeBytes)}</span>
+                                <span>·</span>
+                                <span>{formatDateShort(clip.createdAt)}</span>
+                                {!clip.cleanCopyDeleted && clip.cleanCopyPath && (
+                                  <>
+                                    <span>·</span>
+                                    <span>Clean copy {formatBytes(clip.cleanCopySizeBytes ?? 0)}</span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              disabled={Boolean(clip.missing)}
+                              onClick={() => onPlayClip(clip)}
+                              className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-3.5 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
+                            >
+                              <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Play</span>
+                            </button>
+                            {clip.filePath && window.clipperDesktop && onRevealClip ? (
+                              <button
+                                type="button"
+                                disabled={Boolean(clip.missing)}
+                                onClick={() => onRevealClip(clip.filePath!)}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                              >
+                                <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Folder</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={Boolean(clip.missing)}
+                                onClick={() => onSaveClip(clip)}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                              >
+                                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Save</span>
+                              </button>
+                            )}
+                            {onAddCaptions && (
+                              <button
+                                type="button"
+                                disabled={Boolean(clip.missing)}
+                                onClick={() => onAddCaptions(clip)}
+                                aria-label={`${clip.captionProjectId ? 'Edit captions for' : 'Add captions to'} ${clip.fileName}`}
+                                className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                              >
+                                <Subtitles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                                <span>{clip.captionProjectId ? 'Captions' : 'Add captions'}</span>
+                              </button>
+                            )}
+                            {onRetryCaptions &&
+                              clip.captionStatus === 'failed' &&
+                              clip.cleanCopyPath &&
+                              !clip.cleanCopyDeleted && (
+                                <button
+                                  type="button"
+                                  onClick={() => void onRetryCaptions(clip.id)}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-3 text-xs font-semibold text-[var(--status-err-text)]"
+                                >
+                                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                                  <span>Retry</span>
+                                </button>
+                              )}
+                            {onDeleteCleanCopies &&
+                              clip.cleanCopyPath &&
+                              !clip.cleanCopyDeleted && (
+                                <button
+                                  type="button"
+                                  disabled={deletingClean}
+                                  onClick={() => requestDeleteCleanCopies([clip.id])}
+                                  title={`Delete clean copy (${formatBytes(clip.cleanCopySizeBytes ?? 0)}) without touching captioned video`}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-45"
+                                >
+                                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                  <span>Delete clean copy ({formatBytes(clip.cleanCopySizeBytes ?? 0)})</span>
+                                </button>
+                              )}
+                            <button
+                              type="button"
+                              onClick={() => handleCopyName(clip)}
+                              aria-label={`Copy ${clip.fileName}`}
+                              className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            >
+                              {copiedId === clip.id ? (
+                                <Check className="h-3.5 w-3.5 text-[var(--status-ok-text)]" />
+                              ) : (
+                                <Copy className="h-3.5 w-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => startRename(clip)}
+                              aria-label={`Rename ${clip.fileName}`}
+                              className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => requestDelete([clip.id], 'single', clip.fileName)}
+                              aria-label={`Delete ${clip.fileName}`}
+                              className="inline-flex min-h-[34px] min-w-[34px] items-center justify-center rounded-full border border-[var(--border-hairline)] text-[var(--text-muted)] hover:text-[var(--status-err-text)]"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -1269,25 +1875,26 @@ export function LibraryPage({
           </div>
         )}
 
-        {/* VIEW 3: COMPACT TABLE (Dense Rows with Columns) */}
-        {!loading && filteredClips.length > 0 && viewMode === 'compact' && (
+        {/* VIEW 3: COMPACT TABLE (Grouped Rows with Version Badge, Date & Size) */}
+        {!loading && visibleGroups.length > 0 && viewMode === 'compact' && (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+            <table className="w-full min-w-[840px] border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-[var(--border-hairline)] font-semibold text-[var(--text-muted)]">
                   <th className="w-9 py-2.5 pr-2">
                     <input
                       type="checkbox"
-                      aria-label="Select all clips"
+                      aria-label="Select all visible versions"
                       checked={
-                        filteredClips.length > 0 &&
-                        filteredClips.every((c) => selectedIds.includes(c.id))
+                        visibleVersionIds.length > 0 &&
+                        visibleVersionIds.every((id) => effectiveSelectedIds.includes(id))
                       }
                       onChange={toggleSelectAllVisible}
                       className="h-3.5 w-3.5 accent-[var(--accent)]"
                     />
                   </th>
-                  <th className="py-2.5 pr-3">Clip</th>
+                  <th className="py-2.5 pr-3">Version</th>
+                  <th className="px-3 py-2.5">Clip</th>
                   <th className="px-3 py-2.5">Source</th>
                   <th className="px-3 py-2.5 text-right">Duration</th>
                   <th className="px-3 py-2.5">Ratio</th>
@@ -1296,139 +1903,221 @@ export function LibraryPage({
                   <th className="py-2.5 pl-3 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {filteredClips.map((clip) => {
-                  const isSelected = selectedIds.includes(clip.id);
-                  const isRenaming = renamingId === clip.id;
+              <tbody>
+                {visibleGroups.map((group) => {
+                  const isMulti = group.versions.length > 1;
+                  const groupIds = group.versions.map((v) => v.id);
 
                   return (
-                    <tr
-                      key={clip.id}
-                      className={isSelected ? 'bg-[var(--accent-soft)]/50' : 'hover:bg-[var(--bg-surface-soft)]'}
-                    >
-                      <td className="py-2.5 pr-2">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={() => toggleSelect(clip.id)}
-                          aria-label={`Select ${clip.fileName}`}
-                          className="h-3.5 w-3.5 accent-[var(--accent)]"
-                        />
-                      </td>
-                      <td className="py-2.5 pr-3 font-semibold text-[var(--text-primary)]">
-                        {isRenaming ? (
-                          <input
-                            type="text"
-                            autoFocus
-                            value={renameText}
-                            onChange={(e) => setRenameText(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') commitRename(clip);
-                              if (e.key === 'Escape') setRenamingId(null);
-                            }}
-                            onBlur={() => commitRename(clip)}
-                            className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
-                          />
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <span>{clip.fileName}</span>
-                            {clip.missing && (
-                              <span className="rounded-full bg-[var(--status-err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-err-text)]">
-                                Missing
+                    <Fragment key={group.groupId}>
+                      {group.versions.map((clip, idx) => {
+                        const kind = getClipVersionKind(clip);
+                        const isSelected = effectiveSelectedIds.includes(clip.id);
+                        const isRenaming = renamingId === clip.id;
+
+                        return (
+                          <tr
+                            key={clip.id}
+                            className={`${
+                              idx === 0 ? 'border-t border-[var(--border-strong)]/40' : 'border-t border-[var(--border-hairline)]/60'
+                            } ${
+                              isMulti ? 'border-l-2 border-l-[var(--accent)]' : ''
+                            } ${
+                              isSelected ? 'bg-[var(--accent-soft)]/50' : 'hover:bg-[var(--bg-surface-soft)]'
+                            }`}
+                          >
+                            <td className="py-2.5 pl-2 pr-2">
+                              <input
+                                type="checkbox"
+                                checked={isSelected}
+                                onChange={() => toggleSelect(clip.id)}
+                                aria-label={`Select ${clip.fileName}`}
+                                className="h-3.5 w-3.5 accent-[var(--accent)]"
+                              />
+                            </td>
+                            <td className="py-2.5 pr-3 whitespace-nowrap">
+                              <span
+                                className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                  kind === 'captioned'
+                                    ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                                    : 'border border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)]'
+                                }`}
+                              >
+                                {kind === 'captioned'
+                                  ? `Captioned${clip.versionNumber && clip.versionNumber > 1 ? ` v${clip.versionNumber}` : ''}`
+                                  : 'Clean'}
                               </span>
-                            )}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-3 py-2.5 text-[var(--text-secondary)] max-w-[160px] truncate">
-                        {clip.sourceName}
-                      </td>
-                      <td className="font-mono-tabular px-3 py-2.5 text-right font-semibold text-[var(--text-primary)]">
-                        {formatDurationHuman(clip.durationSeconds)}
-                      </td>
-                      <td className="font-mono-tabular px-3 py-2.5 text-[var(--text-primary)]">
-                        {clip.layout === 'original' ? 'Original' : clip.layout}
-                      </td>
-                      <td className="font-mono-tabular px-3 py-2.5 text-right text-[var(--text-secondary)]">
-                        {formatBytes(clip.sizeBytes)}
-                      </td>
-                      <td className="font-mono-tabular px-3 py-2.5 text-[var(--text-secondary)] whitespace-nowrap">
-                        {formatDateShort(clip.createdAt)}
-                      </td>
-                      <td className="py-2.5 pl-3">
-                        <div className="flex items-center justify-end gap-1">
-                          <button
-                            type="button"
-                            disabled={Boolean(clip.missing)}
-                            onClick={() => onPlayClip(clip)}
-                            aria-label={`Play ${clip.fileName}`}
-                            className="rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-1 font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
-                          >
-                            Play
-                          </button>
-                          {clip.filePath && window.clipperDesktop && onRevealClip ? (
-                            <button
-                              type="button"
-                              disabled={Boolean(clip.missing)}
-                              onClick={() => onRevealClip(clip.filePath!)}
-                              aria-label={`Show ${clip.fileName} in folder`}
-                              className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                            >
-                              Folder
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={Boolean(clip.missing)}
-                              onClick={() => onSaveClip(clip)}
-                              aria-label={`Save ${clip.fileName}`}
-                              className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                            >
-                              Save
-                            </button>
-                          )}
-                          {onAddCaptions && (
-                            <button
-                              type="button"
-                              disabled={Boolean(clip.missing)}
-                              onClick={() => onAddCaptions(clip)}
-                              aria-label={`Add captions to ${clip.fileName}`}
-                              className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
-                            >
-                              Captions
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => handleCopyName(clip)}
-                            aria-label={`Copy ${clip.fileName}`}
-                            className="rounded-full p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                          >
-                            {copiedId === clip.id ? (
-                              <Check className="h-3.5 w-3.5 text-[var(--status-ok-text)]" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => startRename(clip)}
-                            aria-label={`Rename ${clip.fileName}`}
-                            className="rounded-full p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                          >
-                            <Edit3 className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => requestDelete([clip.id])}
-                            aria-label={`Delete ${clip.fileName}`}
-                            className="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--status-err-text)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
+                            </td>
+                            <td className="px-3 py-2.5 font-semibold text-[var(--text-primary)]">
+                              {isRenaming ? (
+                                <input
+                                  type="text"
+                                  autoFocus
+                                  value={renameText}
+                                  onChange={(e) => setRenameText(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter') commitRename(clip);
+                                    if (e.key === 'Escape') setRenamingId(null);
+                                  }}
+                                  onBlur={() => commitRename(clip)}
+                                  className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-input)] px-2.5 py-1 text-xs text-[var(--text-primary)]"
+                                />
+                              ) : (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span>{clip.fileName}</span>
+                                  {clip.missing && (
+                                    <span className="rounded-full bg-[var(--status-err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-err-text)]">
+                                      Missing
+                                    </span>
+                                  )}
+                                  {clip.captionStatus === 'failed' && (
+                                    <span
+                                      title={clip.captionError}
+                                      className="rounded-full bg-[var(--status-err-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-err-text)]"
+                                    >
+                                      Captions failed
+                                    </span>
+                                  )}
+                                  {!clip.cleanCopyDeleted && clip.cleanCopyPath && (
+                                    <span className="font-mono-tabular text-[10px] font-normal text-[var(--text-muted)]">
+                                      Clean {formatBytes(clip.cleanCopySizeBytes ?? 0)}
+                                    </span>
+                                  )}
+                                  {clip.cleanCopyDeleted && (
+                                    <span className="text-[10px] font-normal text-[var(--text-muted)]">
+                                      Clean deleted
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-3 py-2.5 text-[var(--text-secondary)] max-w-[160px] truncate">
+                              {clip.sourceName}
+                            </td>
+                            <td className="font-mono-tabular px-3 py-2.5 text-right font-semibold text-[var(--text-primary)]">
+                              {formatDurationHuman(clip.durationSeconds)}
+                            </td>
+                            <td className="font-mono-tabular px-3 py-2.5 text-[var(--text-primary)]">
+                              {clip.layout === 'original' ? 'Original' : clip.layout}
+                            </td>
+                            <td className="font-mono-tabular px-3 py-2.5 text-right text-[var(--text-secondary)]">
+                              {formatBytes(clip.sizeBytes)}
+                            </td>
+                            <td className="font-mono-tabular px-3 py-2.5 text-[var(--text-secondary)] whitespace-nowrap">
+                              {formatDateShort(clip.createdAt)}
+                            </td>
+                            <td className="py-2.5 pl-3">
+                              <div className="flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  disabled={Boolean(clip.missing)}
+                                  onClick={() => onPlayClip(clip)}
+                                  aria-label={`Play ${clip.fileName}`}
+                                  className="rounded-full bg-[var(--btn-primary-bg)] px-2.5 py-1 font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
+                                >
+                                  Play
+                                </button>
+                                {clip.filePath && window.clipperDesktop && onRevealClip ? (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(clip.missing)}
+                                    onClick={() => onRevealClip(clip.filePath!)}
+                                    aria-label={`Show ${clip.fileName} in folder`}
+                                    className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                                  >
+                                    Folder
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(clip.missing)}
+                                    onClick={() => onSaveClip(clip)}
+                                    aria-label={`Save ${clip.fileName}`}
+                                    className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                                  >
+                                    Save
+                                  </button>
+                                )}
+                                {onAddCaptions && (
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(clip.missing)}
+                                    onClick={() => onAddCaptions(clip)}
+                                    aria-label={`${clip.captionProjectId ? 'Edit captions for' : 'Add captions to'} ${clip.fileName}`}
+                                    className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                                  >
+                                    Captions
+                                  </button>
+                                )}
+                                {onRetryCaptions &&
+                                  clip.captionStatus === 'failed' &&
+                                  clip.cleanCopyPath &&
+                                  !clip.cleanCopyDeleted && (
+                                    <button
+                                      type="button"
+                                      onClick={() => void onRetryCaptions(clip.id)}
+                                      className="rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-2.5 py-1 font-semibold text-[var(--status-err-text)]"
+                                    >
+                                      Retry
+                                    </button>
+                                  )}
+                                {onDeleteCleanCopies &&
+                                  clip.cleanCopyPath &&
+                                  !clip.cleanCopyDeleted && (
+                                    <button
+                                      type="button"
+                                      disabled={deletingClean}
+                                      onClick={() => requestDeleteCleanCopies([clip.id])}
+                                      title={`Delete clean copy (${formatBytes(clip.cleanCopySizeBytes ?? 0)}) without touching captioned video`}
+                                      className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-45 whitespace-nowrap"
+                                    >
+                                      <Trash2 className="h-3 w-3" aria-hidden="true" />
+                                      <span>Delete clean copy ({formatBytes(clip.cleanCopySizeBytes ?? 0)})</span>
+                                    </button>
+                                  )}
+                                {isMulti && idx === 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => requestDelete(groupIds, 'group', group.primary.fileName)}
+                                    className="rounded-full border border-[var(--status-err-text)]/30 bg-[var(--status-err-bg)] px-2.5 py-1 font-semibold text-[var(--status-err-text)]"
+                                  >
+                                    Delete group
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyName(clip)}
+                                  aria-label={`Copy ${clip.fileName}`}
+                                  className="rounded-full p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                >
+                                  {copiedId === clip.id ? (
+                                    <Check className="h-3.5 w-3.5 text-[var(--status-ok-text)]" />
+                                  ) : (
+                                    <Copy className="h-3.5 w-3.5" />
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => startRename(clip)}
+                                  aria-label={`Rename ${clip.fileName}`}
+                                  className="rounded-full p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                                >
+                                  <Edit3 className="h-3.5 w-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => requestDelete([clip.id], 'single', clip.fileName)}
+                                  aria-label={`Delete ${clip.fileName}`}
+                                  className="rounded-full p-1 text-[var(--text-muted)] hover:text-[var(--status-err-text)]"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
                   );
                 })}
               </tbody>

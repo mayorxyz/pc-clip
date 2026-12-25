@@ -6,8 +6,10 @@ import {
   ChevronUp,
   Film,
   Layers,
+  Subtitles,
 } from 'lucide-react';
 import { useState } from 'react';
+import type { BrandPreset, CaptionPreset } from '../../captions/types';
 import {
   CropAlign,
   CutLayout,
@@ -125,6 +127,14 @@ interface StepOutputProps {
   batchSummaryLine: string;
   blockedSummary: string | null;
   canQueueAll: boolean;
+  addCaptions: boolean;
+  captionPresets: CaptionPreset[];
+  selectedCaptionPresetId: string;
+  brandPresets: BrandPreset[];
+  selectedBrandPresetId: string | null;
+  onToggleAddCaptions: (enabled: boolean) => void;
+  onChangeCaptionPresetId: (id: string) => void;
+  onChangeBrandPresetId: (id: string | null) => void;
   onBack: () => void;
   onAddToQueue: () => void;
 }
@@ -179,6 +189,14 @@ export function StepOutput({
   batchSummaryLine,
   blockedSummary,
   canQueueAll,
+  addCaptions,
+  captionPresets,
+  selectedCaptionPresetId,
+  brandPresets,
+  selectedBrandPresetId,
+  onToggleAddCaptions,
+  onChangeCaptionPresetId,
+  onChangeBrandPresetId,
   onBack,
   onAddToQueue,
 }: StepOutputProps) {
@@ -692,6 +710,114 @@ export function StepOutput({
                 Fast stream copy starts on the nearest keyframe (Original ratio &amp; Highest resolution only). Exact mode re-encodes for frame accuracy.
               </p>
             </div>
+          </div>
+
+          {/* Captions (Optional, OFF by default) */}
+          <div className="rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-6 shadow-[var(--shadow-card)] space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-start gap-3">
+                <span
+                  className={`mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl ${
+                    addCaptions
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : 'bg-[var(--bg-input)] text-[var(--text-muted)]'
+                  }`}
+                >
+                  <Subtitles className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 className="font-display text-base font-bold text-[var(--text-primary)]">
+                    Add captions
+                  </h2>
+                  <p className="mt-0.5 text-xs text-[var(--text-secondary)]">
+                    Transcribe each cut locally and burn captions onto the exported clip.
+                  </p>
+                </div>
+              </div>
+
+              <label className="inline-flex cursor-pointer items-center gap-2.5">
+                <span className="text-xs font-semibold text-[var(--text-secondary)]">
+                  {addCaptions ? 'On' : 'Off'}
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-checked={addCaptions}
+                  aria-label="Add captions"
+                  checked={addCaptions}
+                  onChange={(e) => onToggleAddCaptions(e.target.checked)}
+                  className="peer sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                    addCaptions ? 'bg-[#F26B35]' : 'bg-[var(--border-hover)]'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow transition-transform ${
+                      addCaptions ? 'translate-x-[22px]' : 'translate-x-[3px]'
+                    }`}
+                  />
+                </span>
+              </label>
+            </div>
+
+            {addCaptions && (
+              <div className="space-y-3 border-t border-[var(--border-hairline)] pt-4">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="create-caption-preset"
+                      className="block text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      Caption preset
+                    </label>
+                    <Select
+                      id="create-caption-preset"
+                      value={selectedCaptionPresetId}
+                      onChange={(e) => onChangeCaptionPresetId(e.target.value)}
+                      className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      {captionPresets.map((preset) => (
+                        <option key={preset.id} value={preset.id}>
+                          {preset.name}
+                          {preset.builtIn ? '' : ' (Custom)'}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="create-brand-preset"
+                      className="block text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      Brand preset
+                    </label>
+                    <Select
+                      id="create-brand-preset"
+                      value={selectedBrandPresetId ?? ''}
+                      onChange={(e) =>
+                        onChangeBrandPresetId(e.target.value ? e.target.value : null)
+                      }
+                      className="mt-1.5 min-h-[40px] w-full rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] px-3.5 text-xs font-semibold text-[var(--text-primary)]"
+                    >
+                      <option value="">None</option>
+                      {brandPresets.map((preset) => (
+                        <option key={preset.id} value={preset.id}>
+                          {preset.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                </div>
+
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  A clean copy is kept in app data so you can edit text, timings, styles, titles, and branding later in Captions without re-transcribing. Optional <code className="font-mono-tabular">&quot;title&quot;</code> fields in cuts JSON are shown for the whole clip.
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Expandable Advanced: Per-Output Review & Overrides */}

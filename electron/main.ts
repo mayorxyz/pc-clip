@@ -577,11 +577,195 @@ function registerIpcHandlers(): void {
     writeJsonAtomic(appPaths.brandPresetsFile, Array.isArray(presets) ? presets : []);
   });
 
+  ipcMain.handle('captions-editor:load-batch', async () => {
+    return readJsonAtomic<unknown | null>(appPaths.captionBatchFile, null);
+  });
+
+  ipcMain.handle('captions-editor:save-batch', async (_e, batch: unknown) => {
+    writeJsonAtomic(appPaths.captionBatchFile, batch ?? null);
+  });
+
+  const safeClipId = (raw: string): string =>
+    (String(raw || '').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^\.+/, '') || 'clip').slice(0, 120);
+
+  const isInsideCleanCopiesDir = (candidatePath: string): boolean => {
+    if (!candidatePath) return false;
+    const base = path.resolve(fromWinLongPath(appPaths.cleanCopiesDir));
+    const resolved = path.resolve(fromWinLongPath(candidatePath));
+    const rel = path.relative(base, resolved);
+    return rel.length > 0 && !rel.startsWith('..') && !path.isAbsolute(rel);
+  };
+
+  ipcMain.handle('captions-editor:save-project', async (_e, clipId: string, project: unknown) => {
+    fs.mkdirSync(toWinLongPath(appPaths.captionProjectsDir), { recursive: true });
+    const file = path.join(appPaths.captionProjectsDir, `${safeClipId(clipId)}.json`);
+    writeJsonAtomic(file, project);
+    return true;
+  });
+
+  ipcMain.handle('captions-editor:load-project', async (_e, clipId: string) => {
+    const file = path.join(appPaths.captionProjectsDir, `${safeClipId(clipId)}.json`);
+    return readJsonAtomic<unknown | null>(file, null);
+  });
+
+  ipcMain.handle('captions-editor:delete-project', async (_e, clipId: string) => {
+    const file = path.join(appPaths.captionProjectsDir, `${safeClipId(clipId)}.json`);
+    try {
+      const safe = toWinLongPath(file);
+      if (fs.existsSync(safe)) fs.unlinkSync(safe);
+    } catch {
+      // ignore missing/locked
+    }
+    return true;
+  });
+
+  ipcMain.handle(
+    'captions-editor:copy-clean-clip',
+    async (_e, sourcePath: string, clipId: string) => {
+      try {
+        const cleanSrc = fromWinLongPath(sourcePath);
+        const safeSrc = toWinLongPath(cleanSrc);
+        if (!fs.existsSync(safeSrc)) {
+          return { ok: false, error: 'Cut clip file not found on disk.' };
+        }
+        const ext = path.extname(cleanSrc).toLowerCase() || '.mp4';
+        fs.mkdirSync(toWinLongPath(appPaths.cleanCopiesDir), { recursive: true });
+        const destName = `${safeClipId(clipId)}${ext}`;
+        const destPath = path.join(appPaths.cleanCopiesDir, destName);
+        const safeDest = toWinLongPath(destPath);
+        const tmpDest = `${safeDest}.${process.pid}.${Date.now()}.tmp`;
+        fs.copyFileSync(safeSrc, tmpDest);
+        fs.renameSync(tmpDest, safeDest);
+        const st = fs.statSync(safeDest);
+        return {
+          ok: true,
+          cleanCopyPath: fromWinLongPath(destPath),
+          sizeBytes: st.size,
+          createdAt: Date.now(),
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to save clean copy.',
+        };
+      }
+    },
+  );
+
+  ipcMain.handle('captions-editor:get-clean-copies-stats', async () => {
+    const dir = toWinLongPath(appPaths.cleanCopiesDir);
+    const files: Array<{ filePath: string; sizeBytes: number; mtimeMs: number }> = [];
+    let totalBytes = 0;
+    try {
+      if (fs.existsSync(dir)) {
+        for (const entry of fs.readdirSync(dir)) {
+          if (entry.endsWith('.tmp')) continue;
+          const full = path.join(dir, entry);
+          try {
+            const st = fs.statSync(full);
+            if (st.isFile()) {
+              totalBytes += st.size;
+              files.push({
+                filePath: fromWinLongPath(full),
+                sizeBytes: st.size,
+                mtimeMs: st.mtimeMs,
+              });
+            }
+          } catch {
+            // skip unreadable entry
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return { totalBytes, count: files.length, files };
+  });
+
+  ipcMain.handle('captions-editor:delete-clean-copy', async (_e, cleanCopyPath: string) => {
+    if (!isInsideCleanCopiesDir(cleanCopyPath)) {
+      return { ok: false, deletedBytes: 0, error: 'Refused to delete path outside clean-copies directory.' };
+    }
+    try {
+      const safe = toWinLongPath(fromWinLongPath(cleanCopyPath));
+      if (!fs.existsSync(safe)) {
+        return { ok: true, deletedBytes: 0 };
+      }
+      const sizeBytes = fs.statSync(safe).size;
+      fs.unlinkSync(safe);
+      return { ok: true, deletedBytes: sizeBytes };
+    } catch (err) {
+      return {
+        ok: false,
+        deletedBytes: 0,
+        error: err instanceof Error ? err.message : 'Could not delete clean copy.',
+      };
+    }
+  });
+
+  ipcMain.handle('captions-editor:delete-all-clean-copies', async () => {
+    const dir = toWinLongPath(appPaths.cleanCopiesDir);
+    const deletedPaths: string[] = [];
+    let deletedBytes = 0;
+    try {
+      if (fs.existsSync(dir)) {
+        for (const entry of fs.readdirSync(dir)) {
+          const full = path.join(dir, entry);
+          try {
+            const st = fs.statSync(full);
+            if (st.isFile()) {
+              fs.unlinkSync(full);
+              deletedBytes += st.size;
+              deletedPaths.push(fromWinLongPath(full));
+            }
+          } catch {
+            // skip
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return { ok: true, deletedPaths, deletedBytes };
+  });
+
+  ipcMain.handle('captions-editor:prune-clean-copies', async (_e, maxAgeDays: number) => {
+    const days = Number(maxAgeDays);
+    if (!Number.isFinite(days) || days <= 0) {
+      return { ok: true, deletedPaths: [] as string[], deletedBytes: 0 };
+    }
+    const cutoff = Date.now() - days * 86400_000;
+    const dir = toWinLongPath(appPaths.cleanCopiesDir);
+    const deletedPaths: string[] = [];
+    let deletedBytes = 0;
+    try {
+      if (fs.existsSync(dir)) {
+        for (const entry of fs.readdirSync(dir)) {
+          const full = path.join(dir, entry);
+          try {
+            const st = fs.statSync(full);
+            if (st.isFile() && st.mtimeMs < cutoff) {
+              fs.unlinkSync(full);
+              deletedBytes += st.size;
+              deletedPaths.push(fromWinLongPath(full));
+            }
+          } catch {
+            // skip
+          }
+        }
+      }
+    } catch {
+      // ignore
+    }
+    return { ok: true, deletedPaths, deletedBytes };
+  });
+
   ipcMain.handle('storage:get-default-paths', async () => ({
     videosDir: getVideosDirectory(),
     defaultOutputDir: getDefaultOutputDirectory(),
     appDataDir: appPaths.rootDir,
     logsDir: appPaths.logsDir,
+    cleanCopiesDir: appPaths.cleanCopiesDir,
   }));
 
   ipcMain.handle('storage:load-settings', async () =>

@@ -1,5 +1,6 @@
 import type {
   BrandPreset,
+  BulkBatchState,
   CachedTranscript,
   CaptionEditorExportRequest,
   CaptionEditorExportResult,
@@ -7,6 +8,8 @@ import type {
   CaptionEditorTranscribeRequest,
   CaptionEditorTranscribeResult,
   CaptionPreset,
+  CaptionProject,
+  CleanCopiesStats,
 } from '../captions/types';
 import type {
   AudioExtractRequest,
@@ -114,6 +117,23 @@ export interface ClipperDesktopAPI {
     } | null>;
     loadBrandPresets: () => Promise<BrandPreset[]>;
     saveBrandPresets: (presets: BrandPreset[]) => Promise<void>;
+    loadBatch: () => Promise<BulkBatchState | null>;
+    saveBatch: (batch: BulkBatchState) => Promise<void>;
+    saveProject: (clipId: string, project: CaptionProject) => Promise<boolean>;
+    loadProject: (clipId: string) => Promise<CaptionProject | null>;
+    deleteProject: (clipId: string) => Promise<boolean>;
+    copyCleanClip: (
+      sourcePath: string,
+      clipId: string,
+    ) => Promise<{ ok: boolean; cleanCopyPath?: string; sizeBytes?: number; createdAt?: number; error?: string }>;
+    getCleanCopiesStats: () => Promise<CleanCopiesStats>;
+    deleteCleanCopy: (
+      cleanCopyPath: string,
+    ) => Promise<{ ok: boolean; deletedBytes: number; error?: string }>;
+    deleteAllCleanCopies: () => Promise<{ ok: boolean; deletedPaths: string[]; deletedBytes: number }>;
+    pruneCleanCopies: (
+      maxAgeDays: number,
+    ) => Promise<{ ok: boolean; deletedPaths: string[]; deletedBytes: number }>;
     onProgress: (cb: (evt: CaptionEditorProgressEvent) => void) => () => void;
   };
   storage: {
@@ -122,6 +142,7 @@ export interface ClipperDesktopAPI {
       defaultOutputDir: string;
       appDataDir: string;
       logsDir: string;
+      cleanCopiesDir?: string;
     }>;
     loadSettings: () => Promise<Record<string, unknown> | null>;
     saveSettings: (settings: unknown) => Promise<void>;

@@ -267,6 +267,8 @@ export interface CaptionEditorExportRequest {
   assContent: string;
   outputBaseName?: string;
   logoOverlay?: BrandLogoOverlay;
+  /** When set, writes to a temp file and atomically replaces this path only after FFmpeg succeeds. */
+  replaceOutputPath?: string;
 }
 
 export interface CaptionEditorExportResult {
@@ -282,3 +284,73 @@ export interface CaptionEditorExportResult {
   retriedOnCpu?: boolean;
   error?: string;
 }
+
+export type BulkClipStatus = 'waiting' | 'transcribing' | 'ready' | 'approved' | 'failed';
+
+export interface BulkCaptionClip {
+  id: string;
+  filePath: string;
+  fileName: string;
+  width: number;
+  height: number;
+  durationSeconds: number;
+  status: BulkClipStatus;
+  progress: number;
+  stage?: string;
+  error?: string;
+  cues: CaptionCue[];
+  titles: TitleOverlay[];
+  style: CaptionStyle;
+  branding: BrandingConfig;
+  fromCache?: boolean;
+  customPositions: boolean;
+  customStyle: boolean;
+  exportedPath?: string;
+  exportError?: string;
+}
+
+export interface BulkBatchState {
+  version: 1;
+  selectedClipId: string | null;
+  language: 'auto' | 'en';
+  defaultCaptionPresetId: string | null;
+  defaultBrandPresetId: string | null;
+  clips: BulkCaptionClip[];
+  updatedAt: number;
+}
+
+export interface CaptionProject {
+  version: 1;
+  clipId: string;
+  cleanCopyPath?: string;
+  cleanCopySizeBytes?: number;
+  cleanCopyCreatedAt?: number;
+  cleanCopyDeleted?: boolean;
+  captionedPath?: string;
+  cues: CaptionCue[];
+  titles: TitleOverlay[];
+  style: CaptionStyle;
+  branding: BrandingConfig;
+  captionsEnabled: boolean;
+  titlesEnabled: boolean;
+  width: number;
+  height: number;
+  durationSeconds: number;
+  language: 'auto' | 'en';
+  fromCache?: boolean;
+  captionPresetId?: string | null;
+  brandPresetId?: string | null;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CleanCopiesStats {
+  totalBytes: number;
+  count: number;
+  files: Array<{
+    filePath: string;
+    sizeBytes: number;
+    mtimeMs: number;
+  }>;
+}
+

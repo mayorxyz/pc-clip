@@ -21,9 +21,30 @@ import { CreatePage } from './pages/CreatePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { QueuePage } from './pages/QueuePage';
 import { SettingsPage } from './pages/SettingsPage';
-import type { CaptionEditorExportResult } from './captions/types';
+import { generateAssScript } from './captions/assGenerator';
+import { DEFAULT_BRANDING, loadUserBrandPresets } from './captions/branding';
+import {
+  BUILT_IN_CAPTION_PRESETS,
+  DEFAULT_CAPTION_STYLE,
+  DEFAULT_TITLE_STYLE,
+  loadUserCaptionPresets,
+} from './captions/presets';
+import type {
+  CaptionCue,
+  CaptionEditorExportResult,
+  CaptionProject,
+  CleanCopiesStats,
+  TitleOverlay,
+} from './captions/types';
 import { PageId, QueueJob, SourceVideo } from './types/app';
 import { EditableCut, JoinedClipDraft, nextLocalId } from './utils/cutsParser';
+import {
+  dedupeScannedFiles,
+  getNextCaptionVersionNumber,
+  normalizePathKey,
+  shouldDeleteCaptionProject,
+  shouldDeleteCleanCopy,
+} from './utils/libraryGroups';
 import {
   deleteFileInOutputDirectory,
   getDirectoryPermissionState,
@@ -82,6 +103,7 @@ interface DefaultDesktopPaths {
   defaultOutputDir: string;
   appDataDir: string;
   logsDir: string;
+  cleanCopiesDir?: string;
 }
 
 function inferRatioFromFilename(fileName: string): CutLayout {
@@ -147,6 +169,10 @@ function toPersistedJobRecord(job: QueueJob): PersistedJobRecord {
     createdAt: job.createdAt,
     startedAt: job.startedAt,
     finishedAt: job.finishedAt,
+    addCaptions: job.cutInput.addCaptions,
+    captionPresetId: job.cutInput.captionPresetId,
+    brandPresetId: job.cutInput.brandPresetId,
+    title: job.cutInput.metadata?.title,
   };
 }
 
@@ -237,6 +263,10 @@ function fromPersistedJobRecord(
       requestedMode: rec.requestedMode ?? rec.mode,
       layout: rec.layout,
       fitMode: rec.fitMode,
+      metadata: rec.title ? { title: rec.title } : undefined,
+      addCaptions: rec.addCaptions,
+      captionPresetId: rec.captionPresetId,
+      brandPresetId: rec.brandPresetId,
     },
   };
 }
@@ -463,6 +493,49 @@ export default function App() {
       );
       if (resetInterrupted.length > 0) {
         await saveManyJobRecords(resetInterrupted.map(toPersistedJobRecord));
+      }
+
+      if (desktop && diskSettings.cleanCopyAutoDeleteDays > 0) {
+        try {
+          const pruned = await desktop.captionEditor.pruneCleanCopies(
+            diskSettings.cleanCopyAutoDeleteDays,
+          );
+          if (pruned.deletedPaths.length > 0) {
+            const deletedSet = new Set(pruned.deletedPaths.map((p) => normalizePathKey(p)));
+            const updatedAfterPrune: SavedClipRecord[] = [];
+            checkedClips = checkedClips.map((c) => {
+              if (c.cleanCopyPath && deletedSet.has(normalizePathKey(c.cleanCopyPath))) {
+                const next: SavedClipRecord = {
+                  ...c,
+                  cleanCopyPath: undefined,
+                  cleanCopySizeBytes: undefined,
+                  cleanCopyDeleted: true,
+                };
+                updatedAfterPrune.push(next);
+                return next;
+              }
+              return c;
+            });
+            for (const c of updatedAfterPrune) {
+              await saveClipRecord(c);
+              const projId = c.captionProjectId ?? c.id;
+              const existingProj = await desktop.captionEditor.loadProject(projId).catch(() => null);
+              if (existingProj) {
+                await desktop.captionEditor
+                  .saveProject(projId, {
+                    ...existingProj,
+                    cleanCopyPath: undefined,
+                    cleanCopySizeBytes: undefined,
+                    cleanCopyDeleted: true,
+                    updatedAt: Date.now(),
+                  })
+                  .catch(() => {});
+              }
+            }
+          }
+        } catch {
+          // ignore auto-prune errors at startup
+        }
       }
 
       setClips(checkedClips);
@@ -808,15 +881,13 @@ export default function App() {
       setScanningFolder(true);
       try {
         const files = await bridge.files.scanFolder(effectiveDesktopOutputDir, false);
-        const onDiskByPath = new Set(files.map((f) => f.filePath));
-        const existingPaths = new Set(clips.map((c) => c.filePath).filter(Boolean));
-        const existingNames = new Set(clips.map((c) => c.fileName));
+        const onDiskKeys = new Set(files.map((f) => normalizePathKey(f.filePath)));
 
-        // Update missing status for clips tracked on disk
+        // Update missing status for clips tracked on disk using normalized paths
         let updatedExisting = false;
         const refreshedExisting = clips.map((c) => {
           if (!c.filePath) return c;
-          const nowMissing = !onDiskByPath.has(c.filePath);
+          const nowMissing = !onDiskKeys.has(normalizePathKey(c.filePath));
           if (Boolean(c.missing) !== nowMissing) {
             updatedExisting = true;
             return { ...c, missing: nowMissing };
@@ -824,16 +895,24 @@ export default function App() {
           return c;
         });
 
+        const excludeDirs = [
+          defaultPaths?.cleanCopiesDir,
+          defaultPaths?.appDataDir ? `${defaultPaths.appDataDir}/clean-copies` : undefined,
+        ].filter((d): d is string => Boolean(d));
+
+        const candidates = dedupeScannedFiles(files, clips, excludeDirs);
         const newRecords: SavedClipRecord[] = [];
-        for (const entry of files) {
-          if (existingPaths.has(entry.filePath) || existingNames.has(entry.fileName)) continue;
+        for (const entry of candidates) {
           const probe = await bridge.ffmpeg.probe(entry.filePath);
           if (!probe.readable) continue;
           const thumb = await bridge.ffmpeg
             .generateThumbnail(entry.filePath, probe.duration, probe.isHdr)
             .catch(() => undefined);
+          const id = nextLocalId('clip');
           const record: SavedClipRecord = {
-            id: nextLocalId('clip'),
+            id,
+            groupId: id,
+            versionKind: 'clean',
             name: entry.fileName.replace(/\.[^.]+$/, ''),
             fileName: entry.fileName,
             filePath: entry.filePath,
@@ -868,22 +947,28 @@ export default function App() {
 
     if (!outputDirHandle) return 0;
     setScanningFolder(true);
+    if (clips.length > 0) {
+      // also normalized dedupe for browser FS handle scan
+    }
     try {
       const files = await scanOutputDirectory(outputDirHandle);
       const perm = await getDirectoryPermissionState(outputDirHandle);
       setOutputDirPermission(perm);
 
-      const existingByName = new Set(clips.map((c) => c.fileName));
+      const existingByName = new Set(clips.map((c) => c.fileName.trim().toLowerCase()));
       const newRecords: SavedClipRecord[] = [];
 
       for (const entry of files) {
-        if (existingByName.has(entry.fileName)) continue;
+        if (existingByName.has(entry.fileName.trim().toLowerCase())) continue;
         const [meta, thumb] = await Promise.all([
           probeBlobMetadata(entry.file),
           generateVideoThumbnail(entry.file),
         ]);
+        const id = nextLocalId('clip');
         const record: SavedClipRecord = {
-          id: nextLocalId('clip'),
+          id,
+          groupId: id,
+          versionKind: 'clean',
           name: entry.fileName.replace(/\.[^.]+$/, ''),
           fileName: entry.fileName,
           sourceName: 'Output folder',
@@ -909,7 +994,7 @@ export default function App() {
     } finally {
       setScanningFolder(false);
     }
-  }, [clips, effectiveDesktopOutputDir, outputDirHandle]);
+  }, [clips, defaultPaths?.appDataDir, defaultPaths?.cleanCopiesDir, effectiveDesktopOutputDir, outputDirHandle]);
 
   const handleRegenerateThumbnails = useCallback(async (): Promise<number> => {
     const bridge = window.clipperDesktop;
@@ -945,6 +1030,402 @@ export default function App() {
     setClips([]);
     setJobs((prev) => prev.filter((j) => j.status === 'running' || j.status === 'queued'));
     setFinishedCreateClip(null);
+  }, []);
+
+  const runCaptionPipelineForClip = useCallback(
+    async (params: {
+      clip: SavedClipRecord;
+      title?: string;
+      captionPresetId?: string | null;
+      brandPresetId?: string | null;
+      cleanCopyPath: string;
+      cleanCopySizeBytes?: number;
+      cleanCopyCreatedAt?: number;
+      onStage?: (stage: string, progress: number) => void;
+    }): Promise<SavedClipRecord> => {
+      const bridge = window.clipperDesktop;
+      const {
+        clip,
+        title,
+        captionPresetId,
+        brandPresetId,
+        cleanCopyPath,
+        cleanCopySizeBytes,
+        cleanCopyCreatedAt,
+        onStage,
+      } = params;
+
+      if (!bridge || !clip.filePath) {
+        return clip;
+      }
+
+      const trimmedTitle = typeof title === 'string' ? title.trim() : '';
+      const [userCapPresets, userBrandPresets] = await Promise.all([
+        loadUserCaptionPresets().catch(() => []),
+        loadUserBrandPresets().catch(() => []),
+      ]);
+      const allCapPresets = [...BUILT_IN_CAPTION_PRESETS, ...userCapPresets];
+      const capPreset = captionPresetId
+        ? allCapPresets.find((p) => p.id === captionPresetId)
+        : allCapPresets[0];
+      const style = capPreset ? { ...capPreset.style } : { ...DEFAULT_CAPTION_STYLE };
+
+      const brandPreset = brandPresetId
+        ? userBrandPresets.find((b) => b.id === brandPresetId)
+        : undefined;
+      const branding = brandPreset
+        ? {
+            logo: { ...brandPreset.branding.logo },
+            watermark: { ...brandPreset.branding.watermark },
+          }
+        : {
+            logo: { ...DEFAULT_BRANDING.logo },
+            watermark: { ...DEFAULT_BRANDING.watermark },
+          };
+
+      const width = clip.width > 0 ? clip.width : 1920;
+      const height = clip.height > 0 ? clip.height : 1080;
+      const durationSeconds = clip.durationSeconds > 0 ? clip.durationSeconds : 10;
+
+      const titles: TitleOverlay[] = trimmedTitle
+        ? [
+            {
+              id: 'json_title',
+              text: trimmedTitle,
+              wholeClip: true,
+              start: 0,
+              end: durationSeconds,
+              style: { ...DEFAULT_TITLE_STYLE },
+            },
+          ]
+        : [];
+
+      let cues: CaptionCue[] = [];
+      let fromCache = false;
+      const now = Date.now();
+
+      try {
+        onStage?.('Transcribing audio…', 20);
+        const transcribeJobId = `cap_auto_tr_${clip.id}_${Date.now()}`;
+        const trRes = await bridge.captionEditor.transcribe({
+          jobId: transcribeJobId,
+          filePath: cleanCopyPath,
+          language: 'auto',
+        });
+        if (!trRes.ok) {
+          throw new Error(trRes.error || 'Transcription failed.');
+        }
+        cues = trRes.cues;
+        fromCache = Boolean(trRes.fromCache);
+
+        onStage?.('Burning captions…', 65);
+        const assContent = generateAssScript({
+          cues,
+          titles,
+          style,
+          watermark: branding.watermark,
+          videoWidth: width,
+          videoHeight: height,
+          durationSeconds,
+          captionsEnabled: true,
+          titlesEnabled: true,
+        });
+
+        const hasActiveLogo = Boolean(branding.logo.enabled && branding.logo.logoPath);
+        const exportJobId = `cap_auto_exp_${clip.id}_${Date.now()}`;
+        const sepIdx = Math.max(clip.filePath.lastIndexOf('/'), clip.filePath.lastIndexOf('\\'));
+        const outputDir = sepIdx > 0 ? clip.filePath.slice(0, sepIdx) : effectiveDesktopOutputDir;
+
+        const expRes = await bridge.captionEditor.exportVideo({
+          jobId: exportJobId,
+          inputPath: cleanCopyPath,
+          outputDir,
+          assContent,
+          logoOverlay: hasActiveLogo ? { ...branding.logo, logoDataUrl: undefined } : undefined,
+          replaceOutputPath: clip.filePath,
+        });
+
+        if (!expRes.ok) {
+          throw new Error(expRes.error || 'Burning captions failed.');
+        }
+
+        const refreshedThumb = await bridge.ffmpeg
+          .generateThumbnail(clip.filePath, expRes.durationSeconds ?? durationSeconds, false)
+          .catch(() => clip.thumbnailDataUrl);
+
+        const project: CaptionProject = {
+          version: 1,
+          clipId: clip.id,
+          cleanCopyPath,
+          cleanCopySizeBytes,
+          cleanCopyCreatedAt: cleanCopyCreatedAt ?? now,
+          cleanCopyDeleted: false,
+          captionedPath: clip.filePath,
+          cues,
+          titles,
+          style,
+          branding,
+          captionsEnabled: true,
+          titlesEnabled: true,
+          width: expRes.width ?? width,
+          height: expRes.height ?? height,
+          durationSeconds: expRes.durationSeconds ?? durationSeconds,
+          language: 'auto',
+          fromCache,
+          captionPresetId: captionPresetId ?? null,
+          brandPresetId: brandPresetId ?? null,
+          createdAt: now,
+          updatedAt: Date.now(),
+        };
+        await bridge.captionEditor.saveProject(clip.id, project);
+
+        const updatedClip: SavedClipRecord = {
+          ...clip,
+          groupId: clip.groupId ?? clip.id,
+          versionKind: 'captioned',
+          versionNumber: clip.versionNumber ?? 1,
+          sizeBytes: expRes.sizeBytes ?? clip.sizeBytes,
+          width: expRes.width ?? width,
+          height: expRes.height ?? height,
+          durationSeconds: expRes.durationSeconds ?? durationSeconds,
+          thumbnailDataUrl: refreshedThumb,
+          captionProjectId: clip.captionProjectId ?? clip.id,
+          cleanCopyPath,
+          cleanCopySizeBytes,
+          cleanCopyCreatedAt: cleanCopyCreatedAt ?? now,
+          cleanCopyDeleted: false,
+          captionStatus: 'captioned',
+          captionError: undefined,
+          captionPresetId: captionPresetId ?? null,
+          brandPresetId: brandPresetId ?? null,
+          captionTitle: trimmedTitle || undefined,
+        };
+        await saveClipRecord(updatedClip);
+        setClips((prev) => prev.map((c) => (c.id === updatedClip.id ? updatedClip : c)));
+        setSelectedCaptionClip((curr) => (curr?.id === updatedClip.id ? updatedClip : curr));
+        return updatedClip;
+      } catch (err) {
+        const errorMessage = err instanceof Error ? err.message : 'Captioning failed.';
+        const draftProject: CaptionProject = {
+          version: 1,
+          clipId: clip.id,
+          cleanCopyPath,
+          cleanCopySizeBytes,
+          cleanCopyCreatedAt: cleanCopyCreatedAt ?? now,
+          cleanCopyDeleted: false,
+          captionedPath: clip.filePath,
+          cues,
+          titles,
+          style,
+          branding,
+          captionsEnabled: true,
+          titlesEnabled: true,
+          width,
+          height,
+          durationSeconds,
+          language: 'auto',
+          fromCache,
+          captionPresetId: captionPresetId ?? null,
+          brandPresetId: brandPresetId ?? null,
+          createdAt: now,
+          updatedAt: Date.now(),
+        };
+        await bridge.captionEditor.saveProject(clip.id, draftProject).catch(() => {});
+
+        const failedClip: SavedClipRecord = {
+          ...clip,
+          captionProjectId: clip.id,
+          cleanCopyPath,
+          cleanCopySizeBytes,
+          cleanCopyCreatedAt: cleanCopyCreatedAt ?? now,
+          cleanCopyDeleted: false,
+          captionStatus: 'failed',
+          captionError: errorMessage,
+          captionPresetId: captionPresetId ?? null,
+          brandPresetId: brandPresetId ?? null,
+          captionTitle: trimmedTitle || undefined,
+        };
+        await saveClipRecord(failedClip);
+        setClips((prev) => prev.map((c) => (c.id === failedClip.id ? failedClip : c)));
+        setSelectedCaptionClip((curr) => (curr?.id === failedClip.id ? failedClip : curr));
+        return failedClip;
+      }
+    },
+    [effectiveDesktopOutputDir],
+  );
+
+  const handleRetryCaptions = useCallback(
+    async (clipId: string) => {
+      const bridge = window.clipperDesktop;
+      const target = clips.find((c) => c.id === clipId);
+      if (!bridge || !target || !target.cleanCopyPath || target.cleanCopyDeleted) {
+        setNotice('Cannot retry captions because the clean copy is unavailable.');
+        return;
+      }
+      const pendingClip: SavedClipRecord = {
+        ...target,
+        captionStatus: 'pending',
+        captionError: undefined,
+      };
+      setClips((prev) => prev.map((c) => (c.id === clipId ? pendingClip : c)));
+      await saveClipRecord(pendingClip);
+      setNotice(`Retrying captions for ${target.fileName}…`);
+
+      const resultClip = await runCaptionPipelineForClip({
+        clip: pendingClip,
+        title: target.captionTitle,
+        captionPresetId: target.captionPresetId,
+        brandPresetId: target.brandPresetId,
+        cleanCopyPath: target.cleanCopyPath,
+        cleanCopySizeBytes: target.cleanCopySizeBytes,
+        cleanCopyCreatedAt: target.cleanCopyCreatedAt,
+      });
+
+      if (resultClip.captionStatus === 'captioned') {
+        setNotice(`Captions applied to ${target.fileName}.`);
+      } else {
+        setNotice(
+          `Caption retry failed for ${target.fileName}: ${resultClip.captionError || 'Unknown error'}`,
+        );
+      }
+    },
+    [clips, runCaptionPipelineForClip],
+  );
+
+  const handleClipReplaced = useCallback(
+    async (clipId: string, result: CaptionEditorExportResult) => {
+      if (!result.ok) return;
+      const target = clips.find((c) => c.id === clipId);
+      if (!target) return;
+      const bridge = window.clipperDesktop;
+      let nextThumb = target.thumbnailDataUrl;
+      if (bridge && target.filePath) {
+        nextThumb = await bridge.ffmpeg
+          .generateThumbnail(target.filePath, result.durationSeconds ?? target.durationSeconds, false)
+          .catch(() => target.thumbnailDataUrl);
+      }
+      const updated: SavedClipRecord = {
+        ...target,
+        sizeBytes: result.sizeBytes ?? target.sizeBytes,
+        width: result.width ?? target.width,
+        height: result.height ?? target.height,
+        durationSeconds: result.durationSeconds ?? target.durationSeconds,
+        thumbnailDataUrl: nextThumb,
+        captionStatus: 'captioned',
+        captionError: undefined,
+      };
+      await saveClipRecord(updated);
+      setClips((prev) => prev.map((c) => (c.id === clipId ? updated : c)));
+      setSelectedCaptionClip((curr) => (curr?.id === clipId ? updated : curr));
+      setNotice(`Replaced ${target.fileName} with newly captioned video.`);
+    },
+    [clips],
+  );
+
+  const handleDeleteCleanCopies = useCallback(
+    async (clipIds: string[]) => {
+      const bridge = window.clipperDesktop;
+      if (!bridge || clipIds.length === 0) return;
+      const idSet = new Set(clipIds);
+      const targets = clips.filter((c) => idSet.has(c.id) && c.cleanCopyPath && !c.cleanCopyDeleted);
+      if (targets.length === 0) return;
+
+      const targetPaths = new Set(
+        targets
+          .map((c) => (c.cleanCopyPath ? normalizePathKey(c.cleanCopyPath) : ''))
+          .filter(Boolean),
+      );
+      const updatedMap = new Map<string, SavedClipRecord>();
+      for (const p of targetPaths) {
+        const rep = targets.find(
+          (c) => c.cleanCopyPath && normalizePathKey(c.cleanCopyPath) === p,
+        );
+        if (rep?.cleanCopyPath) {
+          await bridge.captionEditor.deleteCleanCopy(rep.cleanCopyPath).catch(() => {});
+        }
+      }
+      // Mark all clips sharing any deleted clean copy path
+      for (const clip of clips) {
+        if (clip.cleanCopyPath && targetPaths.has(normalizePathKey(clip.cleanCopyPath))) {
+          const projId = clip.captionProjectId ?? clip.id;
+          const existingProj = await bridge.captionEditor.loadProject(projId).catch(() => null);
+          if (existingProj) {
+            await bridge.captionEditor
+              .saveProject(projId, {
+                ...existingProj,
+                cleanCopyPath: undefined,
+                cleanCopySizeBytes: undefined,
+                cleanCopyDeleted: true,
+                updatedAt: Date.now(),
+              })
+              .catch(() => {});
+          }
+          const nextClip: SavedClipRecord = {
+            ...clip,
+            cleanCopyPath: undefined,
+            cleanCopySizeBytes: undefined,
+            cleanCopyDeleted: true,
+          };
+          await saveClipRecord(nextClip);
+          updatedMap.set(clip.id, nextClip);
+        }
+      }
+
+      setClips((prev) => prev.map((c) => updatedMap.get(c.id) ?? c));
+      setSelectedCaptionClip((curr) => (curr ? updatedMap.get(curr.id) ?? curr : curr));
+      setNotice(
+        `Deleted ${targetPaths.size} clean ${targetPaths.size === 1 ? 'copy' : 'copies'}. Captioned videos were not modified.`,
+      );
+    },
+    [clips],
+  );
+
+  const handleDeleteAllCleanCopies = useCallback(async () => {
+    const bridge = window.clipperDesktop;
+    if (!bridge) return { deletedCount: 0, freedBytes: 0 };
+    const res = await bridge.captionEditor.deleteAllCleanCopies();
+    const updatedMap = new Map<string, SavedClipRecord>();
+    for (const clip of clips) {
+      if (clip.cleanCopyPath || (clip.captionProjectId && !clip.cleanCopyDeleted)) {
+        const projId = clip.captionProjectId ?? clip.id;
+        const existingProj = await bridge.captionEditor.loadProject(projId).catch(() => null);
+        if (existingProj) {
+          await bridge.captionEditor
+            .saveProject(projId, {
+              ...existingProj,
+              cleanCopyPath: undefined,
+              cleanCopySizeBytes: undefined,
+              cleanCopyDeleted: true,
+              updatedAt: Date.now(),
+            })
+            .catch(() => {});
+        }
+        const nextClip: SavedClipRecord = {
+          ...clip,
+          cleanCopyPath: undefined,
+          cleanCopySizeBytes: undefined,
+          cleanCopyDeleted: true,
+        };
+        await saveClipRecord(nextClip);
+        updatedMap.set(clip.id, nextClip);
+      }
+    }
+    if (updatedMap.size > 0) {
+      setClips((prev) => prev.map((c) => updatedMap.get(c.id) ?? c));
+      setSelectedCaptionClip((curr) => (curr ? updatedMap.get(curr.id) ?? curr : curr));
+    }
+    const deletedCount = res.deletedPaths.length;
+    const freedBytes = res.deletedBytes;
+    setNotice(
+      `Deleted ${deletedCount} clean ${deletedCount === 1 ? 'copy' : 'copies'}. Captioned videos were not modified.`,
+    );
+    return { deletedCount, freedBytes };
+  }, [clips]);
+
+  const handleGetCleanCopiesStats = useCallback(async (): Promise<CleanCopiesStats> => {
+    const bridge = window.clipperDesktop;
+    if (!bridge) return { totalBytes: 0, count: 0, files: [] };
+    return await bridge.captionEditor.getCleanCopiesStats();
   }, []);
 
   // Add batch jobs grouped by sourceId + persist immediately to IndexedDB
@@ -1139,8 +1620,11 @@ export default function App() {
             thumbnailDataUrl = await generateVideoThumbnail(result.blob);
           }
 
-          const clipRecord: SavedClipRecord = {
-            id: nextLocalId('clip'),
+          const newClipId = nextLocalId('clip');
+          let clipRecord: SavedClipRecord = {
+            id: newClipId,
+            groupId: newClipId,
+            versionKind: 'clean',
             name: result.fileName.replace(/\.[^.]+$/, ''),
             fileName: result.fileName,
             filePath: result.outputPath || undefined,
@@ -1157,9 +1641,70 @@ export default function App() {
             missing: false,
           };
 
-          await saveClipRecord(clipRecord);
-          setClips((prev) => [clipRecord, ...prev]);
-          setFinishedCreateClip(clipRecord);
+          if (nextJob.cutInput.addCaptions && bridge && result.outputPath) {
+            const copyRes = await bridge.captionEditor.copyCleanClip(
+              result.outputPath,
+              clipRecord.id,
+            );
+            const cleanCopyCreatedAt = Date.now();
+            clipRecord = {
+              ...clipRecord,
+              captionProjectId: clipRecord.id,
+              cleanCopyPath: copyRes.ok ? copyRes.cleanCopyPath : undefined,
+              cleanCopySizeBytes: copyRes.ok ? copyRes.sizeBytes : undefined,
+              cleanCopyCreatedAt: copyRes.ok ? cleanCopyCreatedAt : undefined,
+              cleanCopyDeleted: false,
+              captionStatus: copyRes.ok ? 'pending' : 'failed',
+              captionError: copyRes.ok ? undefined : copyRes.error || 'Could not keep clean copy.',
+              captionPresetId: nextJob.cutInput.captionPresetId ?? null,
+              brandPresetId: nextJob.cutInput.brandPresetId ?? null,
+              captionTitle: nextJob.cutInput.metadata?.title,
+            };
+            await saveClipRecord(clipRecord);
+            setClips((prev) => [clipRecord, ...prev]);
+
+            if (copyRes.ok && copyRes.cleanCopyPath) {
+              setJobs((prev) =>
+                prev.map((j) =>
+                  j.id === activeId
+                    ? { ...j, stage: 'Adding captions…', progress: 92 }
+                    : j,
+                ),
+              );
+              clipRecord = await runCaptionPipelineForClip({
+                clip: clipRecord,
+                title: nextJob.cutInput.metadata?.title,
+                captionPresetId: nextJob.cutInput.captionPresetId,
+                brandPresetId: nextJob.cutInput.brandPresetId,
+                cleanCopyPath: copyRes.cleanCopyPath,
+                cleanCopySizeBytes: copyRes.sizeBytes,
+                cleanCopyCreatedAt,
+                onStage: (stage, pct) => {
+                  setJobs((prev) =>
+                    prev.map((j) =>
+                      j.id === activeId
+                        ? { ...j, stage, progress: Math.max(90, Math.min(99, pct)) }
+                        : j,
+                    ),
+                  );
+                },
+              });
+              if (clipRecord.captionStatus === 'failed') {
+                setNotice(
+                  `Saved clean clip ${clipRecord.fileName}, but captioning failed: ${clipRecord.captionError || 'Unknown error'} You can retry in Library.`,
+                );
+              }
+            } else {
+              setNotice(
+                `Saved clean clip ${clipRecord.fileName}, but could not create clean copy for captioning.`,
+              );
+            }
+            setFinishedCreateClip(clipRecord);
+          } else {
+            await saveClipRecord(clipRecord);
+            setClips((prev) => [clipRecord, ...prev]);
+            setFinishedCreateClip(clipRecord);
+          }
 
           let savedMethod: 'folder' | 'download' | 'disk' = result.outputPath ? 'disk' : 'disk';
           if (!result.outputPath && settings.autoSaveOutput && outputDirHandle && result.blob) {
@@ -1273,6 +1818,7 @@ export default function App() {
     settings.hardwareAcceleration,
     settings.notifyOnFinish,
     settings.queueConcurrency,
+    runCaptionPipelineForClip,
     syncOpenSourceIds,
   ]);
 
@@ -1467,17 +2013,41 @@ export default function App() {
     async (ids: string[]) => {
       const idSet = new Set(ids);
       const targets = clips.filter((c) => idSet.has(c.id));
+      const remaining = clips.filter((c) => !idSet.has(c.id));
+      const deletedCleanPaths = new Set<string>();
+      const deletedProjectIds = new Set<string>();
+
       for (const clip of targets) {
         await deleteClipRecord(clip.id);
+        if (window.clipperDesktop) {
+          // Keep the saved clean copy on disk if ANY remaining clip (e.g. a captioned version) still needs it!
+          if (clip.cleanCopyPath) {
+            const key = normalizePathKey(clip.cleanCopyPath);
+            if (!deletedCleanPaths.has(key) && shouldDeleteCleanCopy(remaining, clip.cleanCopyPath)) {
+              deletedCleanPaths.add(key);
+              await window.clipperDesktop.captionEditor
+                .deleteCleanCopy(clip.cleanCopyPath)
+                .catch(() => {});
+            }
+          }
+          const projId = clip.captionProjectId ?? (clip.cleanCopyPath ? clip.id : undefined);
+          if (projId && !deletedProjectIds.has(projId) && shouldDeleteCaptionProject(remaining, projId)) {
+            deletedProjectIds.add(projId);
+            await window.clipperDesktop.captionEditor
+              .deleteProject(projId)
+              .catch(() => {});
+          }
+        }
         if (clip.filePath && window.clipperDesktop) {
           await window.clipperDesktop.files.deleteFile(clip.filePath);
         } else if (outputDirHandle) {
           await deleteFileInOutputDirectory(outputDirHandle, clip.fileName);
         }
       }
-      setClips((prev) => prev.filter((c) => !idSet.has(c.id)));
+      setClips(remaining);
+      setSelectedCaptionClip((curr) => (curr && idSet.has(curr.id) ? null : curr));
       setFinishedCreateClip((curr) => (curr && idSet.has(curr.id) ? null : curr));
-      setNotice(`Deleted ${targets.length} ${targets.length === 1 ? 'clip' : 'clips'}.`);
+      setNotice(`Deleted ${targets.length} ${targets.length === 1 ? 'version' : 'versions'}.`);
     },
     [clips, outputDirHandle],
   );
@@ -1554,6 +2124,8 @@ export default function App() {
               }}
               onRenameClip={handleRenameClip}
               onDeleteClips={handleDeleteClips}
+              onDeleteCleanCopies={handleDeleteCleanCopies}
+              onRetryCaptions={handleRetryCaptions}
               onGoToCreate={() => setActivePage('create')}
               onGoToQueue={() => setActivePage('queue')}
             />
@@ -1617,7 +2189,22 @@ export default function App() {
                 defaultOutputDir={effectiveDesktopOutputDir}
                 onSelectClip={setSelectedCaptionClip}
                 onRevealPath={handleRevealClip}
-                onClipExported={async (result: CaptionEditorExportResult, sourceName: string) => {
+                onClipExported={async (
+                  result: CaptionEditorExportResult,
+                  sourceName: string,
+                  meta?: {
+                    groupId?: string;
+                    captionProjectId?: string;
+                    cleanCopyPath?: string;
+                    cleanCopySizeBytes?: number;
+                    cleanCopyCreatedAt?: number;
+                    cleanCopyDeleted?: boolean;
+                    captionPresetId?: string | null;
+                    brandPresetId?: string | null;
+                    versionKind?: 'captioned' | 'clean';
+                    hasCaptionsOrTitles?: boolean;
+                  },
+                ) => {
                   if (!result.ok || !result.fileName || !result.outputPath) return;
                   let thumbnailDataUrl: string | undefined;
                   if (window.clipperDesktop) {
@@ -1625,8 +2212,19 @@ export default function App() {
                       .generateThumbnail(result.outputPath, result.durationSeconds ?? 0, false)
                       .catch(() => undefined);
                   }
+                  const newId = nextLocalId('clip');
+                  const groupId = meta?.groupId ?? newId;
+                  const versionKind: 'clean' | 'captioned' =
+                    meta?.versionKind ?? (meta?.hasCaptionsOrTitles === false ? 'clean' : 'captioned');
+                  const versionNumber =
+                    versionKind === 'captioned'
+                      ? getNextCaptionVersionNumber(clips, groupId)
+                      : undefined;
                   const clipRecord: SavedClipRecord = {
-                    id: nextLocalId('clip'),
+                    id: newId,
+                    groupId,
+                    versionKind,
+                    versionNumber,
                     name: result.fileName.replace(/\.[^.]+$/, ''),
                     fileName: result.fileName,
                     filePath: result.outputPath,
@@ -1640,11 +2238,20 @@ export default function App() {
                     createdAt: Date.now(),
                     thumbnailDataUrl,
                     missing: false,
+                    captionProjectId: meta?.captionProjectId,
+                    cleanCopyPath: meta?.cleanCopyPath,
+                    cleanCopySizeBytes: meta?.cleanCopySizeBytes,
+                    cleanCopyCreatedAt: meta?.cleanCopyCreatedAt,
+                    cleanCopyDeleted: meta?.cleanCopyDeleted,
+                    captionStatus: versionKind === 'captioned' ? 'captioned' : undefined,
+                    captionPresetId: meta?.captionPresetId,
+                    brandPresetId: meta?.brandPresetId,
                   };
                   await saveClipRecord(clipRecord);
                   setClips((prev) => [clipRecord, ...prev]);
                   setNotice(`Saved ${result.fileName} and added it to Library.`);
                 }}
+                onClipReplaced={handleClipReplaced}
               />
             </div>
           )}
@@ -1711,6 +2318,8 @@ export default function App() {
               engineName={engineRef.current.name}
               encoderInfo={encoderInfo}
               onRefreshEncoders={handleRefreshEncoders}
+              onGetCleanCopiesStats={handleGetCleanCopiesStats}
+              onDeleteAllCleanCopies={handleDeleteAllCleanCopies}
             />
           )}
         </main>

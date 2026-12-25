@@ -1,5 +1,8 @@
 import { Check, Keyboard, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { loadUserBrandPresets } from '../captions/branding';
+import { BUILT_IN_CAPTION_PRESETS, loadUserCaptionPresets } from '../captions/presets';
+import type { BrandPreset, CaptionPreset } from '../captions/types';
 import { EvaluatedJoinedClipItem } from '../components/create/JoinClipsComposer';
 import { GeneratedCutPayload } from '../components/create/SmartGeneratorsPanel';
 import { EvaluatedCutItem, StepCuts } from '../components/create/StepCuts';
@@ -287,6 +290,27 @@ export function CreatePage({
   const [batchCustomWidth, setBatchCustomWidth] = useState<number>(1080);
   const [batchCustomHeight, setBatchCustomHeight] = useState<number>(1920);
   const [batchMode, setBatchMode] = useState<CutModeSetting>(settings.defaultMode);
+  const [addCaptions, setAddCaptions] = useState<boolean>(false);
+  const [captionPresets, setCaptionPresets] = useState<CaptionPreset[]>(BUILT_IN_CAPTION_PRESETS);
+  const [selectedCaptionPresetId, setSelectedCaptionPresetId] = useState<string>(
+    BUILT_IN_CAPTION_PRESETS[0].id,
+  );
+  const [brandPresets, setBrandPresets] = useState<BrandPreset[]>([]);
+  const [selectedBrandPresetId, setSelectedBrandPresetId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([loadUserCaptionPresets(), loadUserBrandPresets()])
+      .then(([userCap, userBrand]) => {
+        if (!active) return;
+        setCaptionPresets([...BUILT_IN_CAPTION_PRESETS, ...userCap]);
+        setBrandPresets(userBrand);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const sourceMap = useMemo(() => {
     const map = new Map<string, SourceVideo>();
@@ -2255,6 +2279,9 @@ export function CreatePage({
             bitrate: settings.audioBitrate,
           },
           metadata: cutEval.cut.metadata,
+          addCaptions: addCaptions || undefined,
+          captionPresetId: addCaptions ? selectedCaptionPresetId : undefined,
+          brandPresetId: addCaptions ? selectedBrandPresetId : undefined,
         });
       } else if (item.kind === 'merged-reel') {
         const parts: CutPartSpec[] = [];
@@ -2305,6 +2332,9 @@ export function CreatePage({
             mode: settings.audioMode,
             bitrate: settings.audioBitrate,
           },
+          addCaptions: addCaptions || undefined,
+          captionPresetId: addCaptions ? selectedCaptionPresetId : undefined,
+          brandPresetId: addCaptions ? selectedBrandPresetId : undefined,
         });
       } else if (item.kind === 'joined') {
         const joinedEval = evaluatedJoinedClips.find((j) => j.clip.id === item.id);
@@ -2355,6 +2385,9 @@ export function CreatePage({
             bitrate: settings.audioBitrate,
           },
           metadata: joinedEval.clip.metadata,
+          addCaptions: addCaptions || undefined,
+          captionPresetId: addCaptions ? selectedCaptionPresetId : undefined,
+          brandPresetId: addCaptions ? selectedBrandPresetId : undefined,
         });
       }
     }
@@ -2672,6 +2705,14 @@ export function CreatePage({
           batchSummaryLine={batchSummaryLine}
           blockedSummary={blockedSummary}
           canQueueAll={canQueueAll}
+          addCaptions={addCaptions}
+          captionPresets={captionPresets}
+          selectedCaptionPresetId={selectedCaptionPresetId}
+          brandPresets={brandPresets}
+          selectedBrandPresetId={selectedBrandPresetId}
+          onToggleAddCaptions={setAddCaptions}
+          onChangeCaptionPresetId={setSelectedCaptionPresetId}
+          onChangeBrandPresetId={setSelectedBrandPresetId}
           onBack={() => setActiveStep(2)}
           onAddToQueue={handleAddToQueue}
         />

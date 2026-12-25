@@ -123,4 +123,26 @@ assert.equal(formatSelectionModeBadge(1), 'Single video');
 assert.equal(formatSelectionModeBadge(4), 'Multiple videos (4)');
 assert.equal(formatSelectionModeBadge(86), 'Bulk (86 videos)');
 
+// 9. Optional JSON "title" is preserved, and "label" is NEVER used as a title
+const titleSingle = parseTargetVideoCutsText(
+  '[{"label": "clip_01", "title": "Opening Hook", "start": "00:00:01", "end": "00:00:10"}, {"label": "clip_02", "start": "00:00:12", "end": "00:00:20"}]',
+);
+assert.equal(titleSingle.validCount, 2);
+assert.equal(titleSingle.items[0].metadata?.title, 'Opening Hook');
+assert.equal(titleSingle.items[1].metadata?.title, undefined);
+
+const titleAuto = autoParseCutsInput(`[
+  {"label": "solo_with_title", "title": "  Big Reveal  ", "input": "a.mp4", "start": "00:00:02", "end": "00:00:08"},
+  {"label": "solo_label_only", "input": "a.mp4", "start": "00:00:10", "end": "00:00:15"},
+  {"label": "merged_with_title", "title": "Full Recap", "merge": true, "parts": [{"source": "a.mp4", "start": "00:00:01", "end": "00:00:05"}]},
+  {"label": "merged_label_only", "merge": true, "parts": [{"source": "b.mp4", "start": "00:00:02", "end": "00:00:06"}]}
+]`);
+assert.equal(titleAuto.kind, 'json');
+if (titleAuto.kind === 'json') {
+  assert.equal(titleAuto.cuts[0].metadata?.title, 'Big Reveal');
+  assert.equal(titleAuto.cuts[1].metadata?.title, undefined);
+  assert.equal(titleAuto.joinedClips?.[0].metadata?.title, 'Full Recap');
+  assert.equal(titleAuto.joinedClips?.[1].metadata?.title, undefined);
+}
+
 console.log('All cutsParser & selectionMode assertions passed.');
