@@ -210,115 +210,6 @@ function stemFromName(fileName: string): string {
   return fileName.replace(/\.[^.]+$/, '') || 'video';
 }
 
-const SAMPLE_DURATION_SECONDS = 15;
-const SAMPLE_WIDTH = 1080;
-const SAMPLE_HEIGHT = 1920;
-
-function createSampleData(): { cues: CaptionCue[]; titles: TitleOverlay[] } {
-  const lines: Array<{ id: string; start: number; end: number; words: Array<[string, number, number]> }> = [
-    {
-      id: 'sample_1',
-      start: 0.2,
-      end: 2.8,
-      words: [
-        ['Welcome', 0.2, 0.72],
-        ['to', 0.72, 0.94],
-        ['the', 0.94, 1.18],
-        ['2025', 1.18, 1.75],
-        ['caption', 1.75, 2.25],
-        ['test!', 2.25, 2.8],
-      ],
-    },
-    {
-      id: 'sample_2',
-      start: 2.95,
-      end: 6.45,
-      words: [
-        ['This', 2.95, 3.18],
-        ['is', 3.18, 3.33],
-        ['a', 3.33, 3.45],
-        ['much', 3.45, 3.72],
-        ['longer', 3.72, 4.06],
-        ['line', 4.06, 4.3],
-        ['to', 4.3, 4.44],
-        ['check', 4.44, 4.72],
-        ['wrapping,', 4.72, 5.12],
-        ['spacing,', 5.12, 5.52],
-        ['and', 5.52, 5.68],
-        ['9:16', 5.68, 6.08],
-        ['alignment.', 6.08, 6.45],
-      ],
-    },
-    {
-      id: 'sample_3',
-      start: 6.65,
-      end: 9.35,
-      words: [
-        ['Try', 6.65, 6.95],
-        ['all', 6.95, 7.22],
-        ['6', 7.22, 7.48],
-        ['fonts,', 7.48, 7.92],
-        ['5', 7.92, 8.18],
-        ['presets,', 8.18, 8.68],
-        ['and', 8.68, 8.9],
-        ['colors?', 8.9, 9.35],
-      ],
-    },
-    {
-      id: 'sample_4',
-      start: 9.55,
-      end: 12.25,
-      words: [
-        ['Drag', 9.55, 9.9],
-        ['captions', 9.9, 10.42],
-        ['to', 10.42, 10.58],
-        ['snap', 10.58, 10.92],
-        ['to', 10.92, 11.08],
-        ['50%', 11.08, 11.55],
-        ['center—fast!', 11.55, 12.25],
-      ],
-    },
-    {
-      id: 'sample_5',
-      start: 12.45,
-      end: 14.9,
-      words: [
-        ['100%', 12.45, 12.98],
-        ['offline', 12.98, 13.45],
-        ['preview:', 13.45, 13.95],
-        ['zero', 13.95, 14.28],
-        ['video', 14.28, 14.58],
-        ['needed.', 14.58, 14.9],
-      ],
-    },
-  ];
-
-  const cues: CaptionCue[] = lines.map((line) => ({
-    id: line.id,
-    start: line.start,
-    end: line.end,
-    text: line.words.map(([w]) => w).join(' '),
-    words: line.words.map(([text, start, end]) => ({ text, start, end })),
-  }));
-
-  const titles: TitleOverlay[] = [
-    {
-      id: 'sample_title_1',
-      text: 'Caption Test',
-      wholeClip: true,
-      start: 0,
-      end: SAMPLE_DURATION_SECONDS,
-      style: {
-        ...DEFAULT_TITLE_STYLE,
-        posX: 50,
-        posY: 16,
-      },
-    },
-  ];
-
-  return { cues, titles };
-}
-
 export function CaptionsPage({
   clips,
   selectedClip,
@@ -343,7 +234,6 @@ export function CaptionsPage({
     height?: number;
   } | null>(null);
 
-  const [isSampleMode, setIsSampleMode] = useState(false);
   const [videoDims, setVideoDims] = useState<{ width: number; height: number }>({
     width: 1920,
     height: 1080,
@@ -352,7 +242,6 @@ export function CaptionsPage({
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isMuted, setIsMuted] = useState(false);
-  const sampleTimerRef = useRef<{ lastTs: number; time: number } | null>(null);
 
   const [cues, setCues] = useState<CaptionCue[]>([]);
   const [titles, setTitles] = useState<TitleOverlay[]>([]);
@@ -451,7 +340,6 @@ export function CaptionsPage({
     duration: number;
     currentTime: number;
     fromCache: boolean;
-    isSampleMode: boolean;
   } | null>(null);
 
   const scheduleBulkSave = useCallback((next: BulkBatchState, immediate = false) => {
@@ -534,7 +422,6 @@ export function CaptionsPage({
   const activeLinkedProject =
     editorMode === 'single' &&
     !localFile &&
-    !isSampleMode &&
     selectedClip &&
     linkedProject?.clipId === selectedClip.id
       ? linkedProject
@@ -543,7 +430,6 @@ export function CaptionsPage({
   const isCleanCopyDeleted = Boolean(
     editorMode === 'single' &&
       !localFile &&
-      !isSampleMode &&
       selectedClip &&
       (selectedClip.cleanCopyDeleted || activeLinkedProject?.cleanCopyDeleted),
   );
@@ -641,7 +527,6 @@ export function CaptionsPage({
     const clipId = selectedClip.id;
     let cancelled = false;
     setEditorMode('single');
-    setIsSampleMode(false);
     setIsPlaying(false);
     setCurrentTime(0);
     setLocalFile(null);
@@ -745,45 +630,11 @@ export function CaptionsPage({
     }
   }, [selectedClip?.id, selectedClip?.cleanCopyDeleted, linkedProject]);
 
-  // Timer-driven playback for sample mode so animations & word timings play smoothly
-  useEffect(() => {
-    if (!isSampleMode || !isPlaying) {
-      sampleTimerRef.current = null;
-      return;
-    }
-
-    let rafId = 0;
-    sampleTimerRef.current = { lastTs: performance.now(), time: currentTime };
-
-    const tick = (now: number) => {
-      const state = sampleTimerRef.current;
-      if (!state) return;
-      const dt = Math.max(0, (now - state.lastTs) / 1000);
-      state.lastTs = now;
-      const next = Math.min(SAMPLE_DURATION_SECONDS, state.time + dt);
-      state.time = next;
-      setCurrentTime(next);
-      if (next >= SAMPLE_DURATION_SECONDS) {
-        setIsPlaying(false);
-        return;
-      }
-      rafId = requestAnimationFrame(tick);
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => {
-      cancelAnimationFrame(rafId);
-      sampleTimerRef.current = null;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isSampleMode, isPlaying]);
-
   // Check for cached transcript when source or language changes (single mode only, skip for linked caption projects)
   useEffect(() => {
     if (editorMode === 'bulk') return;
     if (
       !localFile &&
-      !isSampleMode &&
       selectedClip &&
       (linkedProjectLoading ||
         linkedProjectSkipCachedRef.current === selectedClip.id ||
@@ -821,7 +672,6 @@ export function CaptionsPage({
     activeSource?.filePath,
     language,
     localFile,
-    isSampleMode,
     selectedClip,
     linkedProject?.clipId,
     linkedProjectLoading,
@@ -829,7 +679,7 @@ export function CaptionsPage({
 
   // Debounce-save linked caption project edits while its clean copy is intact
   useEffect(() => {
-    if (editorMode !== 'single' || localFile || isSampleMode || !selectedClip) return;
+    if (editorMode !== 'single' || localFile || !selectedClip) return;
     if (!activeLinkedProject || activeLinkedProject.cleanCopyDeleted || selectedClip.cleanCopyDeleted) return;
     if (linkedProjectHydratedRef.current !== selectedClip.id) return;
     const bridge = window.clipperDesktop?.captionEditor;
@@ -867,7 +717,6 @@ export function CaptionsPage({
   }, [
     editorMode,
     localFile,
-    isSampleMode,
     selectedClip,
     activeLinkedProject,
     cues,
@@ -995,34 +844,14 @@ export function CaptionsPage({
   }, [cues, currentTime]);
 
   const seekTo = useCallback((seconds: number) => {
-    if (isSampleMode) {
-      const clamped = clamp(seconds, 0, SAMPLE_DURATION_SECONDS);
-      if (sampleTimerRef.current) {
-        sampleTimerRef.current.time = clamped;
-        sampleTimerRef.current.lastTs = performance.now();
-      }
-      setCurrentTime(clamped);
-      return;
-    }
     const video = videoRef.current;
     if (!video) return;
     const clamped = clamp(seconds, 0, Math.max(0, video.duration || duration || 0));
     video.currentTime = clamped;
     setCurrentTime(clamped);
-  }, [duration, isSampleMode]);
+  }, [duration]);
 
   const togglePlay = useCallback(() => {
-    if (isSampleMode) {
-      if (isPlaying) {
-        setIsPlaying(false);
-      } else {
-        if (currentTime >= SAMPLE_DURATION_SECONDS) {
-          setCurrentTime(0);
-        }
-        setIsPlaying(true);
-      }
-      return;
-    }
     const video = videoRef.current;
     if (!video) return;
     if (video.paused || video.ended) {
@@ -1030,32 +859,7 @@ export function CaptionsPage({
     } else {
       video.pause();
     }
-  }, [currentTime, isPlaying, isSampleMode]);
-
-  const handleLoadSample = () => {
-    const sample = createSampleData();
-    onSelectClip(null);
-    setLinkedProject(null);
-    linkedProjectHydratedRef.current = null;
-    linkedProjectSkipCachedRef.current = null;
-    setCaptionsEnabled(true);
-    setTitlesEnabled(true);
-    setLocalFile(null);
-    setFromCache(false);
-    setOverlayError(null);
-    setIsPlaying(false);
-    setIsSampleMode(true);
-    setVideoDims({ width: SAMPLE_WIDTH, height: SAMPLE_HEIGHT });
-    setDuration(SAMPLE_DURATION_SECONDS);
-    setCurrentTime(0.5);
-    setCues(sample.cues);
-    setTitles(sample.titles);
-    setSelectedTitleId(sample.titles[0].id);
-    setBanner({
-      tone: 'info',
-      text: 'Sample mode active (9:16 solid background). Video export is disabled until you load a real video.',
-    });
-  };
+  }, []);
 
   const handleOpenLocalVideo = async () => {
     const bridge = window.clipperDesktop;
@@ -1063,7 +867,6 @@ export function CaptionsPage({
       const paths = await bridge.dialogs.openFiles();
       if (paths.length === 0) return;
       const fp = paths[0];
-      setIsSampleMode(false);
       setLinkedProject(null);
       linkedProjectHydratedRef.current = null;
       linkedProjectSkipCachedRef.current = null;
@@ -1095,7 +898,6 @@ export function CaptionsPage({
     const url = URL.createObjectURL(file);
     blobUrlRef.current = url;
     const electronPath = window.clipperDesktop?.files.getPathForFile(file);
-    setIsSampleMode(false);
     setLinkedProject(null);
     linkedProjectHydratedRef.current = null;
     linkedProjectSkipCachedRef.current = null;
@@ -1278,14 +1080,12 @@ export function CaptionsPage({
 
   const runExportVideo = async (mode: 'new' | 'replace') => {
     setExportChoiceModalOpen(false);
-    if (isSampleMode || isCleanCopyDeleted || !activeSource?.filePath) {
+    if (isCleanCopyDeleted || !activeSource?.filePath) {
       setBanner({
         tone: 'error',
         text: isCleanCopyDeleted
           ? 'Clean copy was deleted. Re-export is disabled, though you can still export .srt.'
-          : isSampleMode
-            ? 'Video export is disabled in sample mode. Open a real video first.'
-            : 'Video export requires a local file on disk inside the desktop app.',
+          : 'Video export requires a local file on disk inside the desktop app.',
       });
       return;
     }
@@ -1422,12 +1222,10 @@ export function CaptionsPage({
       });
       return;
     }
-    if (isSampleMode || !activeSource?.filePath) {
+    if (!activeSource?.filePath) {
       setBanner({
         tone: 'error',
-        text: isSampleMode
-          ? 'Video export is disabled in sample mode. Open a real video first.'
-          : 'Video export requires a local file on disk inside the desktop app.',
+        text: 'Video export requires a local file on disk inside the desktop app.',
       });
       return;
     }
@@ -1885,9 +1683,7 @@ export function CaptionsPage({
         duration,
         currentTime,
         fromCache,
-        isSampleMode,
       };
-      setIsSampleMode(false);
       setIsPlaying(false);
       setEditorMode('bulk');
       const batch = bulkBatchRef.current;
@@ -1915,7 +1711,6 @@ export function CaptionsPage({
       setDuration(snap.duration);
       setCurrentTime(snap.currentTime);
       setFromCache(snap.fromCache);
-      setIsSampleMode(snap.isSampleMode);
     }
   };
 
@@ -2681,20 +2476,6 @@ export function CaptionsPage({
                 <FolderOpen className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Open video</span>
               </button>
-
-              <button
-                type="button"
-                disabled={Boolean(activeJob)}
-                onClick={handleLoadSample}
-                className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 text-xs font-semibold transition-colors disabled:opacity-45 ${
-                  isSampleMode
-                    ? 'border-[#F26B35] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                    : 'border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]'
-                }`}
-              >
-                <Sparkles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
-                <span>Load sample</span>
-              </button>
             </>
           )}
 
@@ -2719,7 +2500,7 @@ export function CaptionsPage({
             <>
               <button
                 type="button"
-                disabled={!activeSource || isSampleMode || isEditingDisabled || Boolean(activeJob)}
+                disabled={!activeSource || isEditingDisabled || Boolean(activeJob)}
                 onClick={() => handleTranscribe(false)}
                 title={isCleanCopyDeleted ? 'Disabled because the clean copy was deleted' : undefined}
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-3.5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle-hover)] disabled:opacity-45"
@@ -2766,14 +2547,12 @@ export function CaptionsPage({
           {editorMode === 'single' && (
             <button
               type="button"
-              disabled={!activeSource || isSampleMode || isCleanCopyDeleted || Boolean(activeJob)}
+              disabled={!activeSource || isCleanCopyDeleted || Boolean(activeJob)}
               onClick={handleExportVideo}
               title={
                 isCleanCopyDeleted
                   ? 'Re-export is disabled because the clean copy was deleted'
-                  : isSampleMode
-                    ? 'Video export is disabled in sample mode'
-                    : undefined
+                  : undefined
               }
               className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-[var(--btn-primary-bg)] px-4 text-xs font-semibold text-[var(--btn-primary-text)] hover:bg-[var(--btn-primary-hover)] disabled:opacity-45"
             >
@@ -2919,7 +2698,7 @@ export function CaptionsPage({
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
         {/* Left: Video Player + Live JASSUB Overlay */}
         <div className="flex flex-col gap-4 rounded-3xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)]">
-          {!activeSource && !isSampleMode ? (
+          {!activeSource ? (
             <div className="flex min-h-[420px] flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-input)] p-10 text-center">
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--bg-card)] text-[#F26B35] shadow-xs">
                 <Subtitles className="h-6 w-6" aria-hidden="true" />
@@ -2944,14 +2723,6 @@ export function CaptionsPage({
                   </button>
                   <button
                     type="button"
-                    onClick={handleLoadSample}
-                    className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
-                  >
-                    <Sparkles className="h-4 w-4 text-[#F26B35]" aria-hidden="true" />
-                    <span>Load sample</span>
-                  </button>
-                  <button
-                    type="button"
                     onClick={handleImportSrt}
                     className="inline-flex min-h-[42px] items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-5 text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)]"
                   >
@@ -2966,17 +2737,12 @@ export function CaptionsPage({
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-semibold text-[var(--text-primary)]">
-                    {isSampleMode ? 'Sample preview (9:16 solid background)' : activeSource!.fileName}
+                    {activeSource.fileName}
                   </span>
                   <span className="font-mono-tabular shrink-0 text-[var(--text-muted)]">
                     {videoDims.width}×{videoDims.height}
                   </span>
-                  {isSampleMode && (
-                    <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent-text)]">
-                      Sample
-                    </span>
-                  )}
-                  {!isSampleMode && fromCache && (
+                  {fromCache && (
                     <span className="rounded-full bg-[var(--status-ok-bg)] px-2 py-0.5 text-[10px] font-semibold text-[var(--status-ok-text)]">
                       Cached
                     </span>
@@ -3019,44 +2785,34 @@ export function CaptionsPage({
                 </div>
               </div>
 
-              {/* Aspect-Locked Video / Sample Stage */}
+              {/* Aspect-Locked Video Stage */}
               <div className="flex w-full items-center justify-center rounded-2xl bg-[#0D0D0C] p-3">
                 <div
                   ref={stageRef}
-                  className={`relative max-h-[540px] w-full overflow-hidden rounded-lg ${
-                    isSampleMode ? 'bg-[#1D1F24]' : 'bg-black'
-                  }`}
+                  className="relative max-h-[540px] w-full overflow-hidden rounded-lg bg-black"
                   style={{ aspectRatio: aspectRatioCss, maxWidth: videoDims.height > videoDims.width ? '340px' : '100%' }}
                 >
-                  {isSampleMode ? (
-                    <div
-                      onClick={togglePlay}
-                      role="presentation"
-                      className="h-full w-full cursor-pointer bg-[#1D1F24]"
-                    />
-                  ) : (
-                    <video
-                      ref={videoRef}
-                      src={activeSource!.mediaUrl}
-                      muted={isMuted}
-                      playsInline
-                      onClick={togglePlay}
-                      onLoadedMetadata={(e) => {
-                        const v = e.currentTarget;
-                        if (v.videoWidth > 0 && v.videoHeight > 0) {
-                          setVideoDims({ width: v.videoWidth, height: v.videoHeight });
-                        }
-                        if (Number.isFinite(v.duration) && v.duration > 0) {
-                          setDuration(v.duration);
-                        }
-                      }}
-                      onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                      onPlay={() => setIsPlaying(true)}
-                      onPause={() => setIsPlaying(false)}
-                      onEnded={() => setIsPlaying(false)}
-                      className="h-full w-full cursor-pointer object-contain"
-                    />
-                  )}
+                  <video
+                    ref={videoRef}
+                    src={activeSource.mediaUrl}
+                    muted={isMuted}
+                    playsInline
+                    onClick={togglePlay}
+                    onLoadedMetadata={(e) => {
+                      const v = e.currentTarget;
+                      if (v.videoWidth > 0 && v.videoHeight > 0) {
+                        setVideoDims({ width: v.videoWidth, height: v.videoHeight });
+                      }
+                      if (Number.isFinite(v.duration) && v.duration > 0) {
+                        setDuration(v.duration);
+                      }
+                    }}
+                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                    onPlay={() => setIsPlaying(true)}
+                    onPause={() => setIsPlaying(false)}
+                    onEnded={() => setIsPlaying(false)}
+                    className="h-full w-full cursor-pointer object-contain"
+                  />
 
                   {/* Brand Logo Overlay (matches FFmpeg order: video -> logo -> ASS) */}
                   {isLogoVisibleAtCurrentTime && logoPreviewUrl && (
@@ -3079,10 +2835,7 @@ export function CaptionsPage({
                   <JassubOverlay
                     videoRef={videoRef}
                     assContent={assContent}
-                    videoKey={isSampleMode ? '__sample_9x16__' : activeSource!.key}
-                    manualTime={isSampleMode ? currentTime : undefined}
-                    manualWidth={isSampleMode ? SAMPLE_WIDTH : undefined}
-                    manualHeight={isSampleMode ? SAMPLE_HEIGHT : undefined}
+                    videoKey={activeSource.key}
                     onError={setOverlayError}
                   />
 
@@ -3271,7 +3024,6 @@ export function CaptionsPage({
 
                 <button
                   type="button"
-                  disabled={isSampleMode}
                   onClick={() => setIsMuted((m) => !m)}
                   aria-label={isMuted ? 'Unmute' : 'Mute'}
                   className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] disabled:opacity-40"
