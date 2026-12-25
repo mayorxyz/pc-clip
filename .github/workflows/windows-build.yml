@@ -22,7 +22,7 @@ jobs:
           cache: npm
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci
 
       - name: Fetch Windows GPL FFmpeg binaries & license
         run: node scripts/fetch-win-ffmpeg.mjs

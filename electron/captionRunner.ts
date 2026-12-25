@@ -351,10 +351,16 @@ function stripExtension(fileName: string): string {
   return ext ? fileName.slice(0, -ext.length) : fileName;
 }
 
+export interface ExtractCaptionsOptions {
+  /** Optional command wrapper used by cross-platform tests to run a mock CLI. */
+  resolveWhisperCommand?: (cliPath: string, args: string[]) => { command: string; args: string[] };
+}
+
 export async function extractCaptionsBatch(
   req: CaptionExtractRequest,
   tempDir: string,
   onProgress: (evt: CaptionProgressEvent) => void,
+  options?: ExtractCaptionsOptions,
 ): Promise<CaptionExtractResult> {
   const whisper = resolveWhisperAssets();
   const { ffmpegPath } = resolveFfmpegBinaries();
@@ -677,10 +683,14 @@ export async function extractCaptionsBatch(
           }
         };
 
+        const whisperInvocation = options?.resolveWhisperCommand
+          ? options.resolveWhisperCommand(whisper.cliPath, whisperArgs)
+          : { command: whisper.cliPath, args: whisperArgs };
+
         const whisperRes = await spawnTrackedProcess({
           batch,
-          binaryPath: whisper.cliPath,
-          args: whisperArgs,
+          binaryPath: whisperInvocation.command,
+          args: whisperInvocation.args,
           cwd: whisper.cliDir ?? path.dirname(whisper.cliPath),
           onStdout: onWhisperChunk,
           onStderr: onWhisperChunk,

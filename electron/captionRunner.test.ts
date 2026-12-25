@@ -109,22 +109,41 @@ async function runIntegrationTests() {
     fs.rmSync(path.join(outDir, 'demo.json'));
     console.log('PASS resolveUniqueCaptionOutputTriple');
 
-    // 7. Missing bundled engine returns clean error (no network calls)
+    // 7. Missing bundled engine returns clean error (no network calls),
+    // even when resources/bin contains downloaded whisper binaries/models.
+    const fakeCwd = path.join(tmpRoot, 'fake-cwd');
+    const exeSuffix = process.platform === 'win32' ? '.exe' : '';
+    fs.mkdirSync(path.join(fakeCwd, 'resources', 'bin', 'whisper'), { recursive: true });
+    fs.mkdirSync(path.join(fakeCwd, 'resources', 'bin', 'models'), { recursive: true });
+    fs.writeFileSync(path.join(fakeCwd, 'resources', 'bin', 'whisper', `whisper-cli${exeSuffix}`), 'stub');
+    fs.writeFileSync(path.join(fakeCwd, 'resources', 'bin', 'models', 'ggml-large-v3-turbo-q5_0.bin'), 'stub');
+
+    const prevCwd = process.cwd();
     const missingBin = path.join(tmpRoot, 'missing-whisper-cli');
     process.env.CLIPPER_WHISPER_PATH = missingBin;
     process.env.CLIPPER_WHISPER_MODEL_PATH = path.join(tmpRoot, 'missing-model.bin');
-    const missingRes = await extractCaptionsBatch(
-      {
-        jobId: 'cap-missing',
-        inputPaths: [path.join(tmpRoot, 'nope.mp4')],
-        outputDir: outDir,
-        language: 'auto',
-      },
-      tempDir,
-      () => {},
-    );
+    let missingRes;
+    try {
+      process.chdir(fakeCwd);
+      missingRes = await extractCaptionsBatch(
+        {
+          jobId: 'cap-missing',
+          inputPaths: [path.join(tmpRoot, 'nope.mp4')],
+          outputDir: outDir,
+          language: 'auto',
+        },
+        tempDir,
+        () => {},
+      );
+    } finally {
+      process.chdir(prevCwd);
+    }
+    console.log('INFO missingRes.items[0].error =', JSON.stringify(missingRes.items[0].error));
     assert.equal(missingRes.items[0].status, 'failed');
-    assert.ok(missingRes.items[0].error?.toLowerCase().includes('missing'));
+    assert.ok(
+      missingRes.items[0].error?.toLowerCase().includes('missing'),
+      `Expected missing error, got: ${String(missingRes.items[0].error)}`,
+    );
     console.log('PASS missing bundled whisper error');
 
     // Synthesize real media fixtures with FFmpeg
@@ -201,21 +220,15 @@ async function runIntegrationTests() {
     assert.equal(wavProbe.streams[0].channels, 1);
     console.log('PASS FFmpeg 16kHz mono WAV extraction probe');
 
-    if (process.platform === 'win32') {
-      console.log('SKIP mock-whisper-cli.sh subprocess tests on win32');
-      return;
-    }
-
-    // Build mock whisper-cli executable script that verifies args and writes .srt, .txt, .json
-    const mockCli = path.join(tmpRoot, 'mock-whisper-cli.sh');
+    // Build cross-platform mock whisper-cli script run via Node (works on Windows, macOS, Linux)
+    const mockCli = path.join(tmpRoot, 'mock-whisper-cli.cjs');
     const mockModel = path.join(tmpRoot, 'ggml-large-v3-turbo-q5_0.bin');
     const argsLog = path.join(tmpRoot, 'whisper-args.log');
     fs.writeFileSync(mockModel, 'stub-model');
 
     fs.writeFileSync(
       mockCli,
-      `#!/usr/bin/env node
-const fs = require('node:fs');
+      `const fs = require('node:fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(argsLog)}, JSON.stringify(args) + '\\n');
 const get = (flag) => {
@@ -244,8 +257,14 @@ if (mode === 'slow') {
   console.error('whisper_print_progress_callback: progress = 100%');
 }
 `,
-      { mode: 0o755 },
     );
+
+    const runWithMockNodeCli = {
+      resolveWhisperCommand: (cliPath: string, args: string[]) => ({
+        command: process.execPath,
+        args: [cliPath, ...args],
+      }),
+    };
 
     process.env.CLIPPER_WHISPER_PATH = mockCli;
     process.env.CLIPPER_WHISPER_MODEL_PATH = mockModel;
@@ -264,6 +283,7 @@ if (mode === 'slow') {
       (ev) => {
         seenProgress.push(ev.progress);
       },
+      runWithMockNodeCli,
     );
 
     assert.equal(origRunRes.cancelled, false);
@@ -304,6 +324,7 @@ if (mode === 'slow') {
       },
       tempDir,
       () => {},
+      runWithMockNodeCli,
     );
     assert.equal(enRes.items[0].status, 'done');
     assert.equal(path.basename(enRes.items[0].srtPath!), 'talk_1.srt');
@@ -327,6 +348,7 @@ if (mode === 'slow') {
       },
       tempDir,
       () => {},
+      runWithMockNodeCli,
     );
     assert.equal(silentRes.items[0].status, 'skipped');
     assert.ok(silentRes.items[0].reason?.toLowerCase().includes('no audio'));
@@ -347,6 +369,7 @@ if (mode === 'slow') {
           setTimeout(() => cancelCaptionExtraction('cap-cancel'), 40);
         }
       },
+      runWithMockNodeCli,
     );
     const cancelRes = await cancelPromise;
     assert.equal(cancelRes.cancelled, true);
