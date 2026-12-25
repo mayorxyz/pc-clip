@@ -207,8 +207,25 @@ function registerMediaProtocol(): void {
   });
 }
 
+function resolveAppIconPath(): string | undefined {
+  const fileName = process.platform === 'win32' ? 'icon.ico' : 'icon.png';
+  const candidates = app.isPackaged
+    ? [
+        path.join(process.resourcesPath, 'build', fileName),
+        path.join(process.resourcesPath, 'build', 'icon.png'),
+      ]
+    : [
+        path.resolve(currentDir, '..', 'build', fileName),
+        path.resolve(currentDir, '..', 'build', 'icon.png'),
+        path.resolve(process.cwd(), 'build', fileName),
+        path.resolve(process.cwd(), 'build', 'icon.png'),
+      ];
+  return candidates.find((p) => fs.existsSync(p));
+}
+
 function createWindow(): void {
   const preloadPath = path.join(currentDir, 'preload.cjs');
+  const iconPath = resolveAppIconPath();
   mainWindow = new BrowserWindow({
     width: 1380,
     height: 880,
@@ -218,6 +235,7 @@ function createWindow(): void {
     autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#111110' : '#F6F4F0',
     title: 'Clipper',
+    ...(iconPath ? { icon: iconPath } : {}),
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
