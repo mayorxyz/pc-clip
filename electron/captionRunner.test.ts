@@ -176,6 +176,36 @@ async function runIntegrationTests() {
       { stdio: 'pipe' },
     );
 
+    // Verify FFmpeg WAV properties directly with ffprobe using the exact same arg builder
+    const checkWav = path.join(tmpRoot, 'check.wav');
+    execFileSync(ffmpegPath, buildCaptionFfmpegArgs(sampleVideo, checkWav), { stdio: 'pipe' });
+    const wavProbe = JSON.parse(
+      execFileSync(
+        ffprobePath,
+        [
+          '-v',
+          'error',
+          '-select_streams',
+          'a:0',
+          '-show_entries',
+          'stream=codec_name,sample_rate,channels',
+          '-of',
+          'json',
+          checkWav,
+        ],
+        { encoding: 'utf8' },
+      ),
+    );
+    assert.equal(wavProbe.streams[0].codec_name, 'pcm_s16le');
+    assert.equal(wavProbe.streams[0].sample_rate, '16000');
+    assert.equal(wavProbe.streams[0].channels, 1);
+    console.log('PASS FFmpeg 16kHz mono WAV extraction probe');
+
+    if (process.platform === 'win32') {
+      console.log('SKIP mock-whisper-cli.sh subprocess tests on win32');
+      return;
+    }
+
     // Build mock whisper-cli executable script that verifies args and writes .srt, .txt, .json
     const mockCli = path.join(tmpRoot, 'mock-whisper-cli.sh');
     const mockModel = path.join(tmpRoot, 'ggml-large-v3-turbo-q5_0.bin');
@@ -262,30 +292,6 @@ if (mode === 'slow') {
     assert.ok(loggedRuns[0].includes('-pp'));
     wavSeenDuringRun = loggedRuns[0][loggedRuns[0].indexOf('-f') + 1];
     assert.ok(wavSeenDuringRun.endsWith('.wav'));
-
-    // Verify FFmpeg WAV properties directly with ffprobe using the exact same arg builder
-    const checkWav = path.join(tmpRoot, 'check.wav');
-    execFileSync(ffmpegPath, buildCaptionFfmpegArgs(sampleVideo, checkWav), { stdio: 'pipe' });
-    const wavProbe = JSON.parse(
-      execFileSync(
-        ffprobePath,
-        [
-          '-v',
-          'error',
-          '-select_streams',
-          'a:0',
-          '-show_entries',
-          'stream=codec_name,sample_rate,channels',
-          '-of',
-          'json',
-          checkWav,
-        ],
-        { encoding: 'utf8' },
-      ),
-    );
-    assert.equal(wavProbe.streams[0].codec_name, 'pcm_s16le');
-    assert.equal(wavProbe.streams[0].sample_rate, '16000');
-    assert.equal(wavProbe.streams[0].channels, 1);
     console.log('PASS extractCaptionsBatch (auto + SRT/TXT/JSON + 16kHz mono WAV + cleanup)');
 
     // 9. Second run with English language does not overwrite talk.*

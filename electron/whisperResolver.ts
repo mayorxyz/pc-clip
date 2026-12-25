@@ -39,17 +39,21 @@ export function resolveWhisperAssets(): ResolvedWhisperAssets {
   const cwdBin = path.resolve(process.cwd(), 'resources', 'bin');
   const resBin = resourcesRoot ? path.join(resourcesRoot, 'bin') : null;
 
-  const cliPath = existingFile([
-    process.env.CLIPPER_WHISPER_PATH,
-    resBin ? path.join(resBin, 'whisper', `whisper-cli${exeSuffix}`) : null,
-    path.join(cwdBin, 'whisper', `whisper-cli${exeSuffix}`),
-  ]);
+  const envCli = process.env.CLIPPER_WHISPER_PATH?.trim();
+  const cliPath = envCli
+    ? existingFile([envCli])
+    : existingFile([
+        resBin ? path.join(resBin, 'whisper', `whisper-cli${exeSuffix}`) : null,
+        path.join(cwdBin, 'whisper', `whisper-cli${exeSuffix}`),
+      ]);
 
-  const modelPath = existingFile([
-    process.env.CLIPPER_WHISPER_MODEL_PATH,
-    resBin ? path.join(resBin, 'models', WHISPER_MODEL_FILENAME) : null,
-    path.join(cwdBin, 'models', WHISPER_MODEL_FILENAME),
-  ]);
+  const envModel = process.env.CLIPPER_WHISPER_MODEL_PATH?.trim();
+  const modelPath = envModel
+    ? existingFile([envModel])
+    : existingFile([
+        resBin ? path.join(resBin, 'models', WHISPER_MODEL_FILENAME) : null,
+        path.join(cwdBin, 'models', WHISPER_MODEL_FILENAME),
+      ]);
 
   if (!cliPath && !modelPath) {
     return {
