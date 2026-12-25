@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
@@ -24,8 +25,20 @@ import {
   extractCaptionsBatch,
   killAllCaptionWork,
 } from './captionRunner';
+import {
+  cancelCaptionEditorJob,
+  exportCaptionedVideo,
+  getCachedTranscript,
+  killAllCaptionEditorWork,
+  transcribeForCaptionEditor,
+} from './captionsEditorRunner';
 import { detectEncoders } from './gpuDetector';
 import { AppDataPaths, getAppDataPaths, readJsonAtomic, writeJsonAtomic } from './storageStore';
+import type {
+  CaptionEditorExportRequest,
+  CaptionEditorTranscribeRequest,
+  CaptionPreset,
+} from '../src/captions/types';
 import {
   AudioExtractRequest,
   CaptionExtractRequest,
@@ -123,6 +136,8 @@ function scanVideoFilesRecursive(
 
 function getMimeType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
   if (ext === '.webm') return 'video/webm';
   if (ext === '.mov') return 'video/quicktime';
   if (ext === '.mkv') return 'video/x-matroska';
@@ -418,6 +433,150 @@ function registerIpcHandlers(): void {
     cancelCaptionExtraction(jobId);
   });
 
+  ipcMain.handle(
+    'captions-editor:get-cached-transcript',
+    async (_e, filePath: string, language: 'auto' | 'en') => {
+      return getCachedTranscript(appPaths.captionCacheDir, filePath, language);
+    },
+  );
+
+  ipcMain.handle(
+    'captions-editor:transcribe',
+    async (_e, payload: CaptionEditorTranscribeRequest) => {
+      return transcribeForCaptionEditor(
+        payload,
+        appPaths.captionCacheDir,
+        appPaths.tempDir,
+        (evt) => {
+          mainWindow?.webContents.send('captions-editor:progress', evt);
+        },
+      );
+    },
+  );
+
+  ipcMain.handle(
+    'captions-editor:export-video',
+    async (_e, payload: CaptionEditorExportRequest) => {
+      const resolvedDir = payload.outputDir || getDefaultOutputDirectory();
+      fs.mkdirSync(toWinLongPath(resolvedDir), { recursive: true });
+      return exportCaptionedVideo(
+        { ...payload, outputDir: resolvedDir },
+        appPaths.tempDir,
+        (evt) => {
+          mainWindow?.webContents.send('captions-editor:progress', evt);
+        },
+      );
+    },
+  );
+
+  ipcMain.handle('captions-editor:cancel', async (_e, jobId?: string) => {
+    cancelCaptionEditorJob(jobId);
+  });
+
+  ipcMain.handle('captions-editor:import-srt', async () => {
+    const win = mainWindow ?? BrowserWindow.getFocusedWindow();
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Import SRT subtitles',
+      properties: ['openFile'],
+      filters: [
+        { name: 'SRT Subtitles', extensions: ['srt'] },
+        { name: 'All files', extensions: ['*'] },
+      ],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const filePath = res.filePaths[0];
+    try {
+      const content = fs.readFileSync(toWinLongPath(filePath), 'utf8');
+      return { filePath, fileName: path.basename(filePath), content };
+    } catch (err) {
+      return {
+        filePath,
+        fileName: path.basename(filePath),
+        content: '',
+        error: err instanceof Error ? err.message : 'Failed to read SRT file.',
+      };
+    }
+  });
+
+  ipcMain.handle(
+    'captions-editor:save-srt',
+    async (_e, defaultDir: string, defaultBaseName: string, content: string) => {
+      const win = mainWindow ?? BrowserWindow.getFocusedWindow();
+      const baseDir = defaultDir || getDefaultOutputDirectory();
+      const safeStem = sanitizeWindowsFileName(defaultBaseName || 'captions', 'captions');
+      const res = await dialog.showSaveDialog(win!, {
+        title: 'Export SRT subtitles',
+        defaultPath: path.join(fromWinLongPath(baseDir), `${safeStem}.srt`),
+        filters: [{ name: 'SRT Subtitles', extensions: ['srt'] }],
+      });
+      if (res.canceled || !res.filePath) return { ok: false, cancelled: true };
+      try {
+        fs.writeFileSync(toWinLongPath(res.filePath), content, 'utf8');
+        return {
+          ok: true,
+          filePath: res.filePath,
+          fileName: path.basename(res.filePath),
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : 'Failed to save SRT file.',
+        };
+      }
+    },
+  );
+
+  ipcMain.handle('captions-editor:load-presets', async () => {
+    return readJsonAtomic<CaptionPreset[]>(appPaths.captionPresetsFile, []);
+  });
+
+  ipcMain.handle('captions-editor:save-presets', async (_e, presets: CaptionPreset[]) => {
+    writeJsonAtomic(appPaths.captionPresetsFile, Array.isArray(presets) ? presets : []);
+  });
+
+  ipcMain.handle('captions-editor:import-logo', async () => {
+    const win = mainWindow ?? BrowserWindow.getFocusedWindow();
+    const res = await dialog.showOpenDialog(win!, {
+      title: 'Import brand logo (PNG or WebP)',
+      properties: ['openFile'],
+      filters: [{ name: 'Logo Images', extensions: ['png', 'webp'] }],
+    });
+    if (res.canceled || !res.filePaths[0]) return null;
+    const srcPath = res.filePaths[0];
+    const ext = path.extname(srcPath).toLowerCase();
+    if (ext !== '.png' && ext !== '.webp') {
+      return { error: 'Please select a PNG or WebP image file.' };
+    }
+    try {
+      const safeSrc = toWinLongPath(srcPath);
+      const data = fs.readFileSync(safeSrc);
+      const hash = crypto.createHash('sha1').update(data).digest('hex').slice(0, 12);
+      const baseStem = sanitizeWindowsFileName(path.basename(srcPath, ext), 'logo');
+      const destName = `${baseStem}_${hash}${ext}`;
+      fs.mkdirSync(toWinLongPath(appPaths.captionLogosDir), { recursive: true });
+      const destPath = path.join(appPaths.captionLogosDir, destName);
+      if (!fs.existsSync(toWinLongPath(destPath))) {
+        fs.writeFileSync(toWinLongPath(destPath), data);
+      }
+      return {
+        logoPath: fromWinLongPath(destPath),
+        logoFileName: path.basename(srcPath),
+      };
+    } catch (err) {
+      return {
+        error: err instanceof Error ? err.message : 'Could not copy logo into app data.',
+      };
+    }
+  });
+
+  ipcMain.handle('captions-editor:load-brand-presets', async () => {
+    return readJsonAtomic<unknown[]>(appPaths.brandPresetsFile, []);
+  });
+
+  ipcMain.handle('captions-editor:save-brand-presets', async (_e, presets: unknown[]) => {
+    writeJsonAtomic(appPaths.brandPresetsFile, Array.isArray(presets) ? presets : []);
+  });
+
   ipcMain.handle('storage:get-default-paths', async () => ({
     videosDir: getVideosDirectory(),
     defaultOutputDir: getDefaultOutputDirectory(),
@@ -510,6 +669,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  killAllCaptionEditorWork();
   killAllCaptionWork();
   killAllAudioWork();
   cancelAllActiveWork(appPaths?.tempDir);

@@ -17,6 +17,7 @@ import {
   Plus,
   Scissors,
   Search,
+  Subtitles,
   Table,
   Trash2,
   X,
@@ -48,6 +49,7 @@ interface LibraryPageProps {
   onPlayClip: (clip: SavedClipRecord) => void;
   onSaveClip: (clip: SavedClipRecord) => void;
   onRevealClip?: (filePath: string) => Promise<void> | void;
+  onAddCaptions?: (clip: SavedClipRecord) => void;
   onRenameClip: (id: string, newName: string) => Promise<void>;
   onDeleteClips: (ids: string[]) => Promise<void>;
   onGoToCreate: () => void;
@@ -74,6 +76,7 @@ export function LibraryPage({
   onPlayClip,
   onSaveClip,
   onRevealClip,
+  onAddCaptions,
   onRenameClip,
   onDeleteClips,
   onGoToCreate,
@@ -1043,6 +1046,19 @@ export function LibraryPage({
                             <span>Save</span>
                           </button>
                         )}
+                        {onAddCaptions && (
+                          <button
+                            type="button"
+                            disabled={Boolean(clip.missing)}
+                            onClick={() => onAddCaptions(clip)}
+                            title="Add captions"
+                            aria-label={`Add captions to ${clip.fileName}`}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-2.5 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                          >
+                            <Subtitles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                            <span>Add captions</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           onClick={() => handleCopyName(clip)}
@@ -1206,6 +1222,18 @@ export function LibraryPage({
                         <span>Save</span>
                       </button>
                     )}
+                    {onAddCaptions && (
+                      <button
+                        type="button"
+                        disabled={Boolean(clip.missing)}
+                        onClick={() => onAddCaptions(clip)}
+                        aria-label={`Add captions to ${clip.fileName}`}
+                        className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-[var(--border-hairline)] px-3 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                      >
+                        <Subtitles className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
+                        <span>Add captions</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleCopyName(clip)}
@@ -1357,6 +1385,17 @@ export function LibraryPage({
                               className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
                             >
                               Save
+                            </button>
+                          )}
+                          {onAddCaptions && (
+                            <button
+                              type="button"
+                              disabled={Boolean(clip.missing)}
+                              onClick={() => onAddCaptions(clip)}
+                              aria-label={`Add captions to ${clip.fileName}`}
+                              className="rounded-full border border-[var(--border-hairline)] px-2.5 py-1 text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] disabled:opacity-45"
+                            >
+                              Captions
                             </button>
                           )}
                           <button

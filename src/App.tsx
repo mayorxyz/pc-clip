@@ -16,10 +16,12 @@ import {
   IndexedSourceFile,
 } from './engine';
 import { AudioPage } from './pages/AudioPage';
+import { CaptionsPage } from './pages/CaptionsPage';
 import { CreatePage } from './pages/CreatePage';
 import { LibraryPage } from './pages/LibraryPage';
 import { QueuePage } from './pages/QueuePage';
 import { SettingsPage } from './pages/SettingsPage';
+import type { CaptionEditorExportResult } from './captions/types';
 import { PageId, QueueJob, SourceVideo } from './types/app';
 import { EditableCut, JoinedClipDraft, nextLocalId } from './utils/cutsParser';
 import {
@@ -252,6 +254,8 @@ export default function App() {
 
   const [activePage, setActivePage] = useState<PageId>('library');
   const [audioPageVisited, setAudioPageVisited] = useState(false);
+  const [captionsPageVisited, setCaptionsPageVisited] = useState(false);
+  const [selectedCaptionClip, setSelectedCaptionClip] = useState<SavedClipRecord | null>(null);
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const [defaultPaths, setDefaultPaths] = useState<DefaultDesktopPaths | null>(null);
   const [encoderInfo, setEncoderInfo] = useState<EncoderProbeResult | null>(null);
@@ -1483,11 +1487,12 @@ export default function App() {
   ).length;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[var(--bg-page)] text-[var(--text-primary)] lg:flex-row">
+    <div className="flex min-h-screen flex-row bg-[var(--bg-page)] text-[var(--text-primary)]">
       <SidebarNav
         activePage={activePage}
         onNavigate={(page) => {
           if (page === 'audio') setAudioPageVisited(true);
+          if (page === 'captions') setCaptionsPageVisited(true);
           setActivePage(page);
         }}
         onNewClip={handleNewClip}
@@ -1542,6 +1547,11 @@ export default function App() {
               }
               onSaveClip={(clip) => handleSaveClip(clip)}
               onRevealClip={handleRevealClip}
+              onAddCaptions={(clip) => {
+                setSelectedCaptionClip(clip);
+                setCaptionsPageVisited(true);
+                setActivePage('captions');
+              }}
               onRenameClip={handleRenameClip}
               onDeleteClips={handleDeleteClips}
               onGoToCreate={() => setActivePage('create')}
@@ -1595,6 +1605,46 @@ export default function App() {
               <AudioPage
                 defaultOutputDir={effectiveDesktopOutputDir}
                 onRevealPath={handleRevealClip}
+              />
+            </div>
+          )}
+
+          {(captionsPageVisited || activePage === 'captions') && (
+            <div className={activePage === 'captions' ? '' : 'hidden'}>
+              <CaptionsPage
+                clips={clips}
+                selectedClip={selectedCaptionClip}
+                defaultOutputDir={effectiveDesktopOutputDir}
+                onSelectClip={setSelectedCaptionClip}
+                onRevealPath={handleRevealClip}
+                onClipExported={async (result: CaptionEditorExportResult, sourceName: string) => {
+                  if (!result.ok || !result.fileName || !result.outputPath) return;
+                  let thumbnailDataUrl: string | undefined;
+                  if (window.clipperDesktop) {
+                    thumbnailDataUrl = await window.clipperDesktop.ffmpeg
+                      .generateThumbnail(result.outputPath, result.durationSeconds ?? 0, false)
+                      .catch(() => undefined);
+                  }
+                  const clipRecord: SavedClipRecord = {
+                    id: nextLocalId('clip'),
+                    name: result.fileName.replace(/\.[^.]+$/, ''),
+                    fileName: result.fileName,
+                    filePath: result.outputPath,
+                    sourceName,
+                    durationSeconds: result.durationSeconds ?? 0,
+                    layout: 'original',
+                    mode: 'exact',
+                    sizeBytes: result.sizeBytes ?? 0,
+                    width: result.width ?? 0,
+                    height: result.height ?? 0,
+                    createdAt: Date.now(),
+                    thumbnailDataUrl,
+                    missing: false,
+                  };
+                  await saveClipRecord(clipRecord);
+                  setClips((prev) => [clipRecord, ...prev]);
+                  setNotice(`Saved ${result.fileName} and added it to Library.`);
+                }}
               />
             </div>
           )}

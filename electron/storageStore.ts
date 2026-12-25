@@ -8,6 +8,10 @@ export interface AppDataPaths {
   settingsFile: string;
   libraryFile: string;
   queueFile: string;
+  captionPresetsFile: string;
+  brandPresetsFile: string;
+  captionCacheDir: string;
+  captionLogosDir: string;
   logsDir: string;
   thumbnailsDir: string;
   proxyDir: string;
@@ -25,9 +29,13 @@ export function getAppDataPaths(customRoot?: string): AppDataPaths {
   const rootDir = customRoot ? customRoot : path.join(baseAppData, 'Clipper');
   const proxyDir = path.join(os.tmpdir(), 'clipper-proxies');
   const tempDir = path.join(os.tmpdir(), 'clipper-tmp');
+  const captionCacheDir = path.join(rootDir, 'caption-cache');
+  const captionLogosDir = path.join(rootDir, 'caption-logos');
 
   const dirs = [
     rootDir,
+    captionCacheDir,
+    captionLogosDir,
     path.join(rootDir, 'logs'),
     path.join(rootDir, 'thumbnails'),
     proxyDir,
@@ -42,6 +50,10 @@ export function getAppDataPaths(customRoot?: string): AppDataPaths {
     settingsFile: path.join(rootDir, 'settings.json'),
     libraryFile: path.join(rootDir, 'library.json'),
     queueFile: path.join(rootDir, 'queue.json'),
+    captionPresetsFile: path.join(rootDir, 'caption-presets.json'),
+    brandPresetsFile: path.join(rootDir, 'brand-presets.json'),
+    captionCacheDir,
+    captionLogosDir,
     logsDir: path.join(rootDir, 'logs'),
     thumbnailsDir: path.join(rootDir, 'thumbnails'),
     proxyDir,

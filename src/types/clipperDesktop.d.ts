@@ -1,4 +1,14 @@
 import type {
+  BrandPreset,
+  CachedTranscript,
+  CaptionEditorExportRequest,
+  CaptionEditorExportResult,
+  CaptionEditorProgressEvent,
+  CaptionEditorTranscribeRequest,
+  CaptionEditorTranscribeResult,
+  CaptionPreset,
+} from '../captions/types';
+import type {
   AudioExtractRequest,
   AudioExtractResult,
   AudioProgressEvent,
@@ -71,6 +81,40 @@ export interface ClipperDesktopAPI {
     extract: (payload: CaptionExtractRequest) => Promise<CaptionExtractResult>;
     cancel: (jobId?: string) => Promise<void>;
     onProgress: (cb: (evt: CaptionProgressEvent) => void) => () => void;
+  };
+  captionEditor: {
+    getCachedTranscript: (
+      filePath: string,
+      language: 'auto' | 'en',
+    ) => Promise<CachedTranscript | null>;
+    transcribe: (
+      payload: CaptionEditorTranscribeRequest,
+    ) => Promise<CaptionEditorTranscribeResult>;
+    exportVideo: (
+      payload: CaptionEditorExportRequest,
+    ) => Promise<CaptionEditorExportResult>;
+    cancel: (jobId?: string) => Promise<void>;
+    importSrt: () => Promise<{
+      filePath: string;
+      fileName: string;
+      content: string;
+      error?: string;
+    } | null>;
+    saveSrt: (
+      defaultDir: string,
+      defaultBaseName: string,
+      content: string,
+    ) => Promise<{ ok: boolean; cancelled?: boolean; filePath?: string; fileName?: string; error?: string }>;
+    loadPresets: () => Promise<CaptionPreset[]>;
+    savePresets: (presets: CaptionPreset[]) => Promise<void>;
+    importLogo: () => Promise<{
+      logoPath?: string;
+      logoFileName?: string;
+      error?: string;
+    } | null>;
+    loadBrandPresets: () => Promise<BrandPreset[]>;
+    saveBrandPresets: (presets: BrandPreset[]) => Promise<void>;
+    onProgress: (cb: (evt: CaptionEditorProgressEvent) => void) => () => void;
   };
   storage: {
     getDefaultPaths: () => Promise<{

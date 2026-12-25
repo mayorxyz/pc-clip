@@ -17,6 +17,10 @@ extraResources:
     to: bin
     filter:
       - "**/*"
+  - from: public/fonts
+    to: fonts
+    filter:
+      - "**/*"
 win:
   target:
     - target: nsis

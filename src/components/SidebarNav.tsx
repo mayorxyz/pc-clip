@@ -9,6 +9,7 @@ import {
   Plus,
   Scissors,
   Settings,
+  Subtitles,
   Sun,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -23,8 +24,6 @@ interface SidebarNavProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
 }
-
-const HIDE_SCROLLBAR = '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden';
 
 export function SidebarNav({
   activePage,
@@ -53,6 +52,7 @@ export function SidebarNav({
     },
     { id: 'create', label: 'Create', icon: Scissors },
     { id: 'audio', label: 'Audio', icon: AudioLines },
+    { id: 'captions', label: 'Captions', icon: Subtitles },
     {
       id: 'queue',
       label: 'Queue',
@@ -64,38 +64,33 @@ export function SidebarNav({
   ];
 
   return (
-    <>
-      {/* Desktop Left Sidebar: sticky 100vh, non-scrolling, curved rail */}
-      <aside
-        aria-label="Primary sidebar"
-        className={`hidden lg:flex lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:flex-col lg:justify-between lg:overflow-hidden lg:rounded-r-3xl lg:border-y lg:border-r lg:border-[var(--border-hairline)] lg:bg-[var(--bg-card)] lg:py-5 lg:shadow-[var(--shadow-card)] lg:transition-[width,padding] lg:duration-200 lg:ease-out ${
-          collapsed ? 'lg:w-[80px] lg:px-3' : 'lg:w-[252px] lg:px-5'
-        }`}
-      >
-        <div className="min-h-0 space-y-6">
+    <aside
+      aria-label="Primary sidebar"
+      className={`sticky top-0 flex h-screen shrink-0 flex-col gap-4 overflow-x-hidden overflow-y-auto rounded-r-3xl border-y border-r border-[var(--border-hairline)] bg-[var(--bg-card)] py-5 shadow-[var(--shadow-card)] transition-[width,padding] duration-200 ease-out [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+        collapsed ? 'w-[80px] px-3' : 'w-[252px] px-5'
+      }`}
+    >
+        <div className="-mx-0.5 min-h-0 flex-1 space-y-6 overflow-x-hidden overflow-y-auto px-0.5 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* Brand + Fold Toggle */}
           <div
             className={`flex items-center ${
-              collapsed ? 'flex-col gap-2.5' : 'justify-between gap-2'
+              collapsed ? 'justify-center' : 'justify-between gap-2'
             }`}
           >
-            <button
-              type="button"
-              onClick={() => onNavigate('library')}
-              title={collapsed ? 'clipper — Library' : undefined}
-              className={`flex min-w-0 items-center rounded-2xl py-1 text-left transition-all duration-150 hover:bg-[var(--bg-input)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-strong)] ${
-                collapsed ? 'justify-center px-1.5' : 'gap-2.5 px-2'
-              }`}
-            >
-              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-xs">
-                <Film className="h-4 w-4" aria-hidden="true" />
-              </span>
-              {!collapsed && (
+            {!collapsed && (
+              <button
+                type="button"
+                onClick={() => onNavigate('library')}
+                className="flex min-w-0 items-center gap-2.5 rounded-2xl px-2 py-1 text-left transition-all duration-150 hover:bg-[var(--bg-input)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--border-strong)]"
+              >
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-2xl bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-xs">
+                  <Film className="h-4 w-4" aria-hidden="true" />
+                </span>
                 <span className="font-display truncate text-lg font-bold tracking-tight text-[var(--text-primary)]">
                   clipper
                 </span>
-              )}
-            </button>
+              </button>
+            )}
 
             <button
               type="button"
@@ -191,7 +186,7 @@ export function SidebarNav({
         </div>
 
         {/* Bottom Theme Switcher & Workspace Indicator */}
-        <div className="shrink-0 space-y-2">
+        <div className="relative z-10 shrink-0 space-y-2 border-t border-[var(--border-hairline)] bg-[var(--bg-card)] pt-3">
           <button
             type="button"
             role="switch"
@@ -241,86 +236,7 @@ export function SidebarNav({
               </>
             )}
           </button>
-
-          {collapsed && (
-            <div
-              className="flex shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] p-2.5 transition-all duration-200"
-              title="Local desktop workspace"
-            >
-              <span
-                className="h-2 w-2 rounded-full bg-[var(--status-ok-text)]"
-                aria-label="Local desktop workspace active"
-              />
-            </div>
-          )}
         </div>
-      </aside>
-
-      {/* Responsive Tablet / Mobile Header: sticky top, curved bar */}
-      <header className="sticky top-0 z-30 shrink-0 px-2.5 pt-2 lg:hidden">
-        <div className="flex min-w-0 items-center justify-between gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)]/95 px-2.5 py-2 shadow-[var(--shadow-card)] backdrop-blur-sm sm:px-3.5">
-          <button
-            type="button"
-            onClick={() => onNavigate('library')}
-            className="flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full py-0.5 pr-1 text-base font-bold text-[var(--text-primary)]"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)]">
-              <Film className="h-4 w-4" aria-hidden="true" />
-            </span>
-            <span className="font-display">clipper</span>
-          </button>
-
-          <nav
-            aria-label="Mobile navigation"
-            className={`flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-full bg-[var(--bg-input)] p-0.5 ${HIDE_SCROLLBAR}`}
-          >
-            {navItems.map((item) => {
-              const isActive = activePage === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onNavigate(item.id)}
-                  className={`min-h-[32px] shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium transition-all duration-150 ${
-                    isActive
-                      ? 'bg-[var(--btn-primary-bg)] text-[var(--btn-primary-text)] shadow-2xs'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {item.label}
-                  {item.badge !== undefined ? ` (${item.badge})` : ''}
-                </button>
-              );
-            })}
-          </nav>
-
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-pressed={isDark}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="inline-flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-input)] text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-subtle)]"
-            >
-              {isDark ? (
-                <Moon className="h-3.5 w-3.5 text-[#F26B35]" aria-hidden="true" />
-              ) : (
-                <Sun className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onNewClip}
-              className="inline-flex min-h-[34px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--btn-primary-bg)] px-3.5 py-1 text-xs font-medium text-[var(--btn-primary-text)] transition-all duration-150 hover:bg-[var(--btn-primary-hover)] active:scale-95"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>New clip</span>
-            </button>
-          </div>
-        </div>
-      </header>
-    </>
+    </aside>
   );
 }

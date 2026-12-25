@@ -1,4 +1,14 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
+import type {
+  BrandPreset,
+  CachedTranscript,
+  CaptionEditorExportRequest,
+  CaptionEditorExportResult,
+  CaptionEditorProgressEvent,
+  CaptionEditorTranscribeRequest,
+  CaptionEditorTranscribeResult,
+  CaptionPreset,
+} from '../src/captions/types';
 import {
   AudioExtractRequest,
   AudioExtractResult,
@@ -136,6 +146,61 @@ export const clipperDesktopBridge = {
       ipcRenderer.on('captions:progress', handler);
       return () => {
         ipcRenderer.removeListener('captions:progress', handler);
+      };
+    },
+  },
+
+  captionEditor: {
+    getCachedTranscript: (
+      filePath: string,
+      language: 'auto' | 'en',
+    ): Promise<CachedTranscript | null> =>
+      ipcRenderer.invoke('captions-editor:get-cached-transcript', filePath, language),
+    transcribe: (
+      payload: CaptionEditorTranscribeRequest,
+    ): Promise<CaptionEditorTranscribeResult> =>
+      ipcRenderer.invoke('captions-editor:transcribe', payload),
+    exportVideo: (
+      payload: CaptionEditorExportRequest,
+    ): Promise<CaptionEditorExportResult> =>
+      ipcRenderer.invoke('captions-editor:export-video', payload),
+    cancel: (jobId?: string): Promise<void> =>
+      ipcRenderer.invoke('captions-editor:cancel', jobId),
+    importSrt: (): Promise<{
+      filePath: string;
+      fileName: string;
+      content: string;
+      error?: string;
+    } | null> => ipcRenderer.invoke('captions-editor:import-srt'),
+    saveSrt: (
+      defaultDir: string,
+      defaultBaseName: string,
+      content: string,
+    ): Promise<{ ok: boolean; cancelled?: boolean; filePath?: string; fileName?: string; error?: string }> =>
+      ipcRenderer.invoke('captions-editor:save-srt', defaultDir, defaultBaseName, content),
+    loadPresets: (): Promise<CaptionPreset[]> =>
+      ipcRenderer.invoke('captions-editor:load-presets'),
+    savePresets: (presets: CaptionPreset[]): Promise<void> =>
+      ipcRenderer.invoke('captions-editor:save-presets', presets),
+    importLogo: (): Promise<{
+      logoPath?: string;
+      logoFileName?: string;
+      error?: string;
+    } | null> => ipcRenderer.invoke('captions-editor:import-logo'),
+    loadBrandPresets: (): Promise<BrandPreset[]> =>
+      ipcRenderer.invoke('captions-editor:load-brand-presets'),
+    saveBrandPresets: (presets: BrandPreset[]): Promise<void> =>
+      ipcRenderer.invoke('captions-editor:save-brand-presets', presets),
+    onProgress: (cb: (evt: CaptionEditorProgressEvent) => void): (() => void) => {
+      const handler = (
+        _event: Electron.IpcRendererEvent,
+        payload: CaptionEditorProgressEvent,
+      ) => {
+        cb(payload);
+      };
+      ipcRenderer.on('captions-editor:progress', handler);
+      return () => {
+        ipcRenderer.removeListener('captions-editor:progress', handler);
       };
     },
   },

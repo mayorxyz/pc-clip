@@ -1,6 +1,6 @@
 import { CutJobInput, CutResult, CutStep, IndexedSourceFile } from '../engine';
 
-export type PageId = 'library' | 'create' | 'audio' | 'queue' | 'settings';
+export type PageId = 'library' | 'create' | 'audio' | 'captions' | 'queue' | 'settings';
 
 export type SourceVideo = IndexedSourceFile;
 
